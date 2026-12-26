@@ -411,8 +411,12 @@ export function Records({ settings: p, close }: { settings: Profile; close: () =
                 {best && (
                   <small>
                     {mode === 'Race'
-                      ? ordinal(best.place) + ' best · ' + best.wins + ' wins'
-                      : best.races + ' attempts'}
+                      ? 'Best ' +
+                        ordinal(best.place) +
+                        ' · ' +
+                        best.wins +
+                        (best.wins === 1 ? ' win' : ' wins')
+                      : best.races + (best.races === 1 ? ' attempt' : ' attempts')}
                   </small>
                 )}
               </span>

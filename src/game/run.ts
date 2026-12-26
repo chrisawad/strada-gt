@@ -64,6 +64,7 @@ export class Run {
   private ghost: ReturnType<typeof getGhost> = null
   private ghostAt: ReturnType<typeof replayClock> = null
   private outbox: number[] = []
+  private coastUntil = 0
   private record?: ReturnType<typeof saveResult>
   private pausedAt = 0
   private canvas: HTMLCanvasElement
@@ -116,6 +117,7 @@ export class Run {
       this.phase = this.session ? 'waiting' : 'countdown'
       this.report()
       this.session?.command('ready')
+      this.markAbsentTicks()
       this.prev = performance.now()
       this.raf = requestAnimationFrame(this.frame)
     } catch (error) {
@@ -132,11 +134,15 @@ export class Run {
     cancelAnimationFrame(this.raf)
     this.report()
   }
+  private markAbsentTicks() {
+    if (this.session?.view.race?.stage === 'racing')
+      this.coastUntil = Math.max(0, Math.floor(this.session.elapsed() * hz))
+  }
   private visibility = () => {
     if (document.hidden) {
       if (!this.session) this.blur()
       this.sound.quiet()
-    }
+    } else this.markAbsentTicks()
     this.prev = performance.now()
   }
   private blur = () => {
@@ -233,7 +239,7 @@ export class Run {
     if (this.ctx.signal.aborted || this.phase === 'paused' || this.phase === 'error') return
     const dt = clamp((now - this.prev) / 1000, 0, 0.25)
     this.prev = now
-    let controls = this.input.sample(this.settings)
+    const controls = this.input.sample(this.settings)
     if (!this.input.enabled && !this.session) return
     const online = this.session
     const race = online?.view.race
@@ -270,18 +276,17 @@ export class Run {
     if (!c.finish) this.phase = this.clock < 0 ? 'countdown' : 'running'
     const target = Math.max(0, Math.floor(this.clock * hz))
     let ticks = target - c.ticks
-    const delayed = ticks > hz * 0.6
-    // Stepping out of a live room never freezes another driver. If this tab
-    // slept, coast through the missed ticks instead of holding the throttle.
-    if (delayed) controls = neutral()
+    // Coasting is tied to visibility and reconnects. A slow GPU can take
+    // multiple ticks to draw one frame while the driver is still in control.
     const bits = packInput(controls)
     const u = unpackInput(bits)
     while (ticks-- > 0 && !c.finish) {
       if (this.pack.length)
         stepPack(this.pack, c, u, this.track, this.laps, this.settings.assist, this.settings.difficulty)
       else {
-        drive(c, u, this.track, this.laps, this.settings.assist)
-        if (online) this.outbox.push(bits)
+        const input = c.ticks < this.coastUntil ? neutral() : u
+        drive(c, input, this.track, this.laps, this.settings.assist)
+        if (online) this.outbox.push(input === u ? bits : packInput(input))
         else if (this.tape.length < 54001) this.tape.push(bits)
       }
       const ghost = this.others[0]

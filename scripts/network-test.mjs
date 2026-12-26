@@ -106,6 +106,15 @@ async function room(url) {
       await guest.close()
     }
     console.log('PASS  Six private seats, typed code and driver departures')
+    if (!full) {
+      // Exercise a very slow, still visible renderer. Keep network delivery,
+      // the clock and the game itself unmodified during this regression check.
+      await a.evaluate(() => {
+        const request = window.requestAnimationFrame.bind(window)
+        window.requestAnimationFrame = (fn) => window.setTimeout(() => request(fn), 720)
+        window.cancelAnimationFrame = (id) => window.clearTimeout(id)
+      })
+    }
   }
   await click(a, /Start race/i)
   await Promise.all(

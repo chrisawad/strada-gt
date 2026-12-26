@@ -95,6 +95,20 @@ test('the menu fits desktops, tablets, narrow phones and short landscape', async
   expect(errors).toEqual([])
 })
 
+test('personal records distinguish a first win and a first attempt', async ({ page }) => {
+  await page.addInitScript(() => {
+    const result = JSON.stringify({ time: 83.1, lap: 42, place: 1, races: 1, wins: 1 })
+    localStorage.setItem('strada-gt:v1:best:riviera-Race-Rookie-2', result)
+    localStorage.setItem('strada-gt:v1:best:riviera-Time trial-solo', result)
+  })
+  await page.goto('./')
+  await click(page, 'Personal records')
+  const record = page.locator('.records li').first().locator('small')
+  await expect(record).toHaveText('Best 1st · 1 win')
+  await click(page, 'Time trial')
+  await expect(record).toHaveText('1 attempt')
+})
+
 test('private invite is consumed once and Share never includes a code', async ({ page, baseURL }) => {
   await page.addInitScript(() =>
     Object.defineProperty(navigator, 'share', {
