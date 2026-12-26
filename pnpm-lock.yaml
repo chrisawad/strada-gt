@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@chrisawad/cast':
+        specifier: github:chrisawad/cast#0ad9ddf2549a0306fc26c1e29870d4c92d132a8b
+        version: https://codeload.github.com/chrisawad/cast/tar.gz/0ad9ddf2549a0306fc26c1e29870d4c92d132a8b
       '@chrisawad/multiplayer':
         specifier: github:chrisawad/Tic-Tac-Toe#2bbcbc818d911da6bfd7590dccb96f2b6455c509&path:/src/multiplayer
         version: https://codeload.github.com/chrisawad/Tic-Tac-Toe/tar.gz/2bbcbc818d911da6bfd7590dccb96f2b6455c509#path:/src/multiplayer(peerjs@1.5.5)(qrcode@1.5.4)
@@ -80,6 +83,10 @@ packages:
     engines: {node: '>=22.12.0'}
     peerDependencies:
       playwright-core: '>= 1.0.0'
+
+  '@chrisawad/cast@https://codeload.github.com/chrisawad/cast/tar.gz/0ad9ddf2549a0306fc26c1e29870d4c92d132a8b':
+    resolution: {gitHosted: true, integrity: sha512-IGFhCDD7LjYNGcSvr9yhmvK6akbc3kScFxlXcyxBCyduYF0PsUkp2WUKgtN7TBR0BZdgCReH6F2gpZk43NwgzQ==, tarball: https://codeload.github.com/chrisawad/cast/tar.gz/0ad9ddf2549a0306fc26c1e29870d4c92d132a8b}
+    version: 1.0.0
 
   '@chrisawad/multiplayer@https://codeload.github.com/chrisawad/Tic-Tac-Toe/tar.gz/2bbcbc818d911da6bfd7590dccb96f2b6455c509#path:/src/multiplayer':
     resolution: {gitHosted: true, path: /src/multiplayer, tarball: https://codeload.github.com/chrisawad/Tic-Tac-Toe/tar.gz/2bbcbc818d911da6bfd7590dccb96f2b6455c509}
@@ -992,6 +999,8 @@ snapshots:
     dependencies:
       axe-core: 4.14.1
       playwright-core: 1.66.1
+
+  '@chrisawad/cast@https://codeload.github.com/chrisawad/cast/tar.gz/0ad9ddf2549a0306fc26c1e29870d4c92d132a8b': {}
 
   '@chrisawad/multiplayer@https://codeload.github.com/chrisawad/Tic-Tac-Toe/tar.gz/2bbcbc818d911da6bfd7590dccb96f2b6455c509#path:/src/multiplayer(peerjs@1.5.5)(qrcode@1.5.4)':
     dependencies:

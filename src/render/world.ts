@@ -11,6 +11,7 @@ import type { CameraMode, Car } from '../game/drive.ts'
 import { clamp, damp, delta, TAU } from '../game/math.ts'
 
 export type PhotoView = { back: number; side: number; height: number; target: number; fov: number }
+export type Tile = { id: number; x: number; y: number; width: number; height: number }
 export type World = Awaited<ReturnType<typeof createWorld>>
 export type Quality = 'Auto' | 'High' | 'Low'
 export async function createWorld(
@@ -73,10 +74,9 @@ export async function createWorld(
       frames = total = 0
     }
   }
-  let bearing = 0,
-    smoothedX = 0,
-    roll = 0
-  let started = false
+  // TV seats share one context, scenery, shadows and vehicle geometry. Keep
+  // camera springs independent so the other cars never pull a view sideways.
+  const springs: { bearing: number; smoothedX: number; roll: number }[] = []
   const local = new THREE.Vector3()
   function draw(
     c: Car,
@@ -87,15 +87,27 @@ export async function createWorld(
     reduced: boolean,
     noContact = false,
     photo?: PhotoView,
+    tile?: Tile,
   ) {
     resize()
+    if (tile) {
+      const left = Math.round(canvas.width * tile.x)
+      const bottom = Math.round(canvas.height * (1 - tile.y - tile.height))
+      const w = Math.round(canvas.width * (tile.x + tile.width)) - left
+      const h = Math.round(canvas.height * (1 - tile.y)) - bottom
+      renderer.setScissorTest(true)
+      renderer.setViewport(left, bottom, w, h)
+      renderer.setScissor(left, bottom, w, h)
+      camera.aspect = aspect = w / h
+    }
     if (countdown < 0) adapt(dt)
-    light.clock.value += dt
+    if (!tile?.id) light.clock.value += dt
     light.speed.value = c.speed
     light.signal.value = countdown
     const f = track.sample(c.s, c.x)
     player.set(c, track)
-    if (!photo) effects.update(c, dt, reduced)
+    effects.group.visible = !tile || tile.width * tile.height === 1
+    if (!photo && effects.group.visible) effects.update(c, dt, reduced)
     light.shadowCount.value = 0
     const cast = (model: typeof player) => {
       const { position: p, rotation: r } = model.group
@@ -110,10 +122,12 @@ export async function createWorld(
     const force = reduced ? 0 : 1
     const fast = clamp((c.speed - 12) / 65)
     const angle = f.heading + (c.yaw + c.slip * 0.42) * (hood ? 0.57 : 0.26)
-    if (!started || Math.abs(smoothedX - c.x) > 4.5) {
+    const id = tile?.id ?? 0
+    const spring = springs[id] ??= { bearing: angle, smoothedX: c.x, roll: 0 }
+    let { bearing, smoothedX, roll } = spring
+    if (Math.abs(smoothedX - c.x) > 4.5) {
       bearing = angle
       smoothedX = c.x
-      started = true
     }
     bearing += delta(angle - bearing, TAU) * (1 - Math.exp(-dt * 10))
     smoothedX = damp(smoothedX, c.x, 9, dt)
@@ -129,6 +143,9 @@ export async function createWorld(
       f.z + Math.cos(cam) * back + Math.sin(cam) * side,
     )
     roll = damp(roll, f.bank * 0.49 + c.roll * 0.025 * force, 7, dt)
+    spring.bearing = bearing
+    spring.smoothedX = smoothedX
+    spring.roll = roll
     const look = track.sample(c.s + (hood ? 24 : 13), c.x)
     const lead = delta(look.heading - f.heading, TAU)
     const direction = f.heading + (c.yaw + c.slip * 0.25) * (hood ? 0.71 : 0.29) + lead * (hood ? 0.52 : 0.27)
