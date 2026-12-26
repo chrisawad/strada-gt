@@ -146,6 +146,29 @@ test('home, setup, settings and network choices have no serious accessibility fi
   }
 })
 
+test('only a matching Strada GT installation hides Install in the browser', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'getInstalledRelatedApps', {
+      value: async () => {
+        const app = sessionStorage.getItem('installed') === 'yes' ? './' : '/other-game/'
+        const id = new URL(app, location.href).href
+        document.body.dataset.appChecked = id
+        return [{ platform: 'webapp', id, url: id + 'manifest.webmanifest' }]
+      },
+    })
+  })
+  await page.goto('./')
+  await click(page, 'Settings')
+  const install = page.getByRole('button', { name: 'Install', exact: true })
+  await expect(page.locator('body')).toHaveAttribute('data-app-checked', /\/other-game\/$/)
+  await expect(install).toBeVisible()
+  await click(page, 'Done')
+  await page.evaluate(() => sessionStorage.setItem('installed', 'yes'))
+  await click(page, 'Settings')
+  await expect(page.locator('body')).toHaveAttribute('data-app-checked', page.url())
+  await expect(install).toHaveCount(0)
+})
+
 test('PWA precaches a complete race on a subpath and survives a cold offline reload', async ({
   page,
   context,
@@ -163,29 +186,38 @@ test('PWA precaches a complete race on a subpath and survives a cold offline rel
     const key = keys.find((s) => s.startsWith('strada-gt:' + location.pathname + ':'))!
     const items = await (await caches.open(key)).keys()
     const sizes = await Promise.all(
-      m.icons.map(async (icon: { src: string }) => {
+      [...m.icons, ...m.screenshots].map(async (icon: { src: string; sizes: string }) => {
         const img = new Image()
         img.src = new URL(icon.src, url).href
         await img.decode()
+        if (icon.sizes !== img.naturalWidth + 'x' + img.naturalHeight)
+          throw Error('Incorrect image dimensions for ' + icon.src)
         return [img.naturalWidth, img.naturalHeight]
       }),
     )
     return {
       sizes,
       scope: reg.scope,
-      id: new URL(m.id, url).href,
+      // Browsers resolve manifest ID against the start URL's origin, not its directory.
+      id: new URL(m.id, new URL(m.start_url, url).origin).href,
+      related: m.related_applications[0].id,
+      manifestScope: new URL(m.scope, url).href,
       start: new URL(m.start_url, url).href,
       display: m.display,
       names: items.map((f) => f.url.slice(reg.scope.length)),
     }
   })
   expect(result.scope).toBe(baseURL)
+  expect(result.manifestScope).toBe(baseURL)
   expect(result.id).toBe(baseURL)
+  expect(result.related).toBe('https://chrisawad.github.io/strada-gt/')
   expect(result.start).toBe(baseURL)
   expect(result.sizes).toEqual([
     [192, 192],
     [512, 512],
     [512, 512],
+    [1280, 720],
+    [585, 1266],
   ])
   expect(result.display).toEqual('standalone')
   expect(result.names).toEqual(

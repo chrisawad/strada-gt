@@ -4,7 +4,9 @@
 
 Strada GT is a 3D arcade racing game for phones, tablets and computers. Three fictional circuits run along the Italian coast at sunset, through sandstone country in the American Southwest and over a Swiss mountain pass.
 
-[![Riviera Coast cover](public/art/cover.webp)](https://chrisawad.github.io/strada-gt/)
+[![Overtaking two rivals on Riviera Coast during a race](public/riviera-race.jpg)](https://chrisawad.github.io/strada-gt/)
+
+[Phone gameplay](public/canyon-race.jpg) · [Circuit selection artwork](public/art/cover.webp)
 
 ## Start a race
 

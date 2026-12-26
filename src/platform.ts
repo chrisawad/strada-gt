@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+type RelatedApp = { platform: string; url?: string; id?: string }
 let pending: InstallPrompt | undefined
 let installed =
   matchMedia('(display-mode: standalone)').matches ||
@@ -20,10 +21,32 @@ window.addEventListener('appinstalled', () => {
 export function useInstall() {
   const [status, update] = useState({ installed, prompt: !!pending })
   useEffect(() => {
+    let active = true
     const refresh = () => update({ installed, prompt: !!pending })
     window.addEventListener('installstate', refresh)
     refresh()
-    return () => window.removeEventListener('installstate', refresh)
+    // A tab can be opened from an invite even after the game has been installed.
+    // An install of another game on the same Pages origin must not hide our button.
+    const check = async () => {
+      const nav = navigator as Navigator & { getInstalledRelatedApps?: () => Promise<RelatedApp[]> }
+      if (installed || !nav.getInstalledRelatedApps) return
+      const apps = await nav.getInstalledRelatedApps()
+      if (!active || installed) return
+      const manifest = new URL('manifest.webmanifest', gameURL()).href
+      const found = apps.some(
+        (app) =>
+          app.platform === 'webapp' &&
+          !!app.url &&
+          new URL(app.url, manifest).href === manifest &&
+          (!app.id || new URL(app.id, location.origin).href === gameURL()),
+      )
+      if (found) update({ installed: true, prompt: false })
+    }
+    void check().catch(() => {})
+    return () => {
+      active = false
+      window.removeEventListener('installstate', refresh)
+    }
   }, [])
   return {
     ...status,

@@ -4,6 +4,8 @@ I used the built-in OpenAI image generator for the menu photography, course prev
 
 The game loads the local WebP assets in [public/art](public/art). The production conversion used Sharp for resizing and WebP compression. The previews are separate bands from one contact sheet. The four material maps come from the four quadrants of one atlas. Trees and shrubs preserve transparency.
 
+The [Riviera Coast](public/riviera-race.jpg) and [Red Canyon](public/canyon-race.jpg) install previews are screenshots of the running game on GitHub Pages, resized and compressed for distribution.
+
 ## Image generation inputs
 
 These are the original prompts. The two landscape variants referenced the Riviera cover. Each portrait referenced the landscape version of the same circuit.

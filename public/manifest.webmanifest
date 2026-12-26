@@ -3,7 +3,7 @@
   "short_name": "Strada GT",
   "description": "Race three scenic circuits in 3D, solo or with friends.",
   "lang": "en",
-  "id": "./",
+  "id": "/strada-gt/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -17,7 +17,23 @@
     {
       "platform": "webapp",
       "url": "./manifest.webmanifest",
-      "id": "./"
+      "id": "https://chrisawad.github.io/strada-gt/"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "./riviera-race.jpg",
+      "sizes": "1280x720",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Overtaking on Riviera Coast at sunset"
+    },
+    {
+      "src": "./canyon-race.jpg",
+      "sizes": "585x1266",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Racing through Red Canyon with touch controls"
     }
   ],
   "icons": [
