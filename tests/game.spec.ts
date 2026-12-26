@@ -50,7 +50,7 @@ test('the menu fits desktops, tablets, narrow phones and short landscape', async
     const bad = await page.evaluate(() => {
       return [
         ...document.querySelectorAll<HTMLElement>(
-          '.share, .records-tool, [aria-label="Settings"], .tune, .race-button, .course, .wordmark, .track-copy h2',
+          '.cast-tool, .share, .records-tool, [aria-label="Settings"], .tune, .race-button, .course, .wordmark, .track-copy h2',
         ),
       ]
         .filter((el) => {

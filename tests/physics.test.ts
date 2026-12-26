@@ -25,7 +25,7 @@ test('input packing is stable and rejects invalid controls', () => {
     assert.ok(isInput(bits))
     assert.equal(packInput(unpackInput(bits)), bits)
   }
-  for (const p of [null, true, undefined, -1, 255, 1.1, NaN, Infinity, 2 ** 25, '123']) assert.ok(!isInput(p))
+  for (const p of [null, true, undefined, -1, 255, 1.1, NaN, Infinity, 2 ** 26, '123']) assert.ok(!isInput(p))
   assert.equal(formatClock(59.99967), '01:00.000')
 })
 

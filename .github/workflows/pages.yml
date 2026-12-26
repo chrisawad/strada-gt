@@ -30,9 +30,12 @@ jobs:
       - run: pnpm test
       - run: pnpm build
         env:
+          VITE_CAST_APP_ID: ${{ vars.CAST_APP_ID }}
           VITE_TURN_WORKER_URL: ${{ vars.TURN_WORKER_URL }}
       - run: pnpm exec playwright install --with-deps chromium --only-shell
       - run: pnpm test:browser
+        env:
+          VITE_CAST_APP_ID: ${{ vars.CAST_APP_ID }}
       - run: pnpm test:network
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

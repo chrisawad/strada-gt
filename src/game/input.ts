@@ -1,8 +1,9 @@
 import { clamp } from './math.ts'
 import { neutral, type Controls } from './drive.ts'
 import type { Profile } from './profile.ts'
+import { tilt } from './tilt.ts'
 
-export type Button = 'left' | 'right' | 'gas' | 'brake' | 'handbrake'
+export type Button = 'left' | 'right' | 'gas' | 'brake' | 'handbrake' | 'horn'
 const bindings: Record<string, Button> = {
   ArrowUp: 'gas',
   KeyW: 'gas',
@@ -13,6 +14,7 @@ const bindings: Record<string, Button> = {
   ArrowRight: 'right',
   KeyD: 'right',
   Space: 'handbrake',
+  KeyH: 'horn',
 }
 
 export class Input {
@@ -22,6 +24,9 @@ export class Input {
   private fired = new Set<number>()
   private event: (s: 'pause' | 'camera' | 'sound') => void
   private visible = true
+  private hornStart = -Infinity
+  private hornDown = false
+  private marked = ''
   enabled = true
   constructor(event: (s: 'pause' | 'camera' | 'sound') => void) {
     this.event = event
@@ -37,6 +42,7 @@ export class Input {
     if (bindings[e.code]) {
       e.preventDefault()
       this.keys.add(e.code)
+      if (!e.repeat && e.code === 'KeyH') this.honk()
     }
     if (e.repeat) return
     if (e.code === 'Escape' || e.code === 'KeyP') {
@@ -55,13 +61,26 @@ export class Input {
     this.keys.clear()
     this.pointers.clear()
     this.active.clear()
+    this.hornStart = -Infinity
+    this.hornDown = false
     this.mark()
   }
   press(id: number, button: Button | null) {
     if (!button) this.pointers.delete(id)
-    else this.pointers.set(id, button)
+    else if (this.enabled && this.visible) {
+      if (button === 'horn' && this.pointers.get(id) !== button) this.honk()
+      this.pointers.set(id, button)
+    }
+  }
+  private honk() {
+    const now = performance.now()
+    if (!this.hornDown && now - this.hornStart >= 180) this.hornStart = now
+    this.hornDown = true
   }
   private mark() {
+    const state = Array.from(this.active).join(' ')
+    if (state === this.marked) return
+    this.marked = state
     for (const el of document.querySelectorAll<HTMLElement>('[data-pedal]')) {
       const pressed = this.active.has(el.dataset.pedal as Button)
       if (el.classList.contains('held') !== pressed) el.classList.toggle('held', pressed)
@@ -91,6 +110,7 @@ export class Input {
       gas = Math.max(gas, key(7), key(0))
       brake = Math.max(brake, key(6), key(1))
       hand = Math.max(hand, key(2))
+      if (key(4) > 0.5 || key(10) > 0.5) this.active.add('horn')
       for (const k of [3, 9]) {
         if (key(k) > 0.5) {
           if (!this.fired.has(k)) this.event(k === 3 ? 'camera' : 'pause')
@@ -98,12 +118,29 @@ export class Input {
         } else this.fired.delete(k)
       }
     }
-    if (settings.touch) this.mark()
+    if (this.active.has('horn')) this.honk()
+    else this.hornDown = false
+    // Even a tap between rendered frames sounds. A stuck key cannot blare indefinitely.
+    const age = performance.now() - this.hornStart
+    const horn = age < 155 || (this.hornDown && age < 1500)
+    if (horn) this.active.add('horn')
+    else this.active.delete('horn')
+    if (!steer && !button('left') && !button('right') && settings.tilt)
+      steer = tilt.value(settings.sensitivity)
+    if (settings.touch) {
+      if (steer < -0.12) this.active.add('left')
+      if (steer > 0.12) this.active.add('right')
+      if (gas) this.active.add('gas')
+      if (brake) this.active.add('brake')
+      if (hand) this.active.add('handbrake')
+    }
+    this.mark()
     return {
       steer: clamp(steer, -1, 1),
       throttle: settings.throttle === 'Auto' ? 1 : gas,
       brake,
       handbrake: hand > 0.5,
+      horn,
     }
   }
   dispose() {

@@ -2,8 +2,12 @@ import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState } from 'react'
 import { Gamepad2, Share2 } from 'lucide-react'
 import { readInviteCode, setInviteCode } from '@chrisawad/multiplayer/invite'
-import { loadProfile, read, write, type Profile } from './game/profile.ts'
+import { loadProfile, read, roomKey, write, type Profile } from './game/profile.ts'
+import { television } from './cast/sender.ts'
+import { publicCar } from './cast/protocol.ts'
+import { makeCar } from './game/drive.ts'
 import { Sound } from './game/sound.ts'
+import { tilt } from './game/tilt.ts'
 import { getTrack, isCircuit } from './game/tracks.ts'
 import { gameURL, useUpdate } from './platform.ts'
 import { Home, type Panel } from './ui/Home.tsx'
@@ -16,7 +20,7 @@ import './panels.css'
 import './driving.css'
 
 function resumable() {
-  const t = read('resume', true)
+  const t = read(roomKey, true)
   if (
     t &&
     Date.now() - t.saved < 5400000 &&
@@ -73,6 +77,25 @@ function App() {
   const racing =
     room?.status === 'connected' && (room.race?.stage === 'loading' || room.race?.stage === 'racing')
   const active = solo || racing
+  const useMotion = settings.tilt && (active || panel === 'settings')
+  useEffect(() => {
+    if (useMotion) return tilt.watch()
+  }, [useMotion])
+  useEffect(() => {
+    if (active) return
+    const race = room?.status === 'connected' ? room.race : null
+    const cars = race?.cars.length ? race.cars : [makeCar(0, settings.name, settings.paint)]
+    television.show({
+      mode: race ? 'Multiplayer' : settings.mode,
+      stage: race ? (race.stage === 'results' ? 'results' : 'grid') : 'home',
+      track: race?.track || settings.track,
+      units: settings.units,
+      laps: race?.laps || (settings.mode === 'Time trial' ? 1 : settings.laps),
+      count: -1,
+      time: 0,
+      cars: cars.map(publicCar),
+    })
+  }, [active, room, settings])
   useEffect(() => {
     const track = getTrack(room?.race?.track || settings.track)
     document.title = active

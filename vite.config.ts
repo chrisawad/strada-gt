@@ -19,6 +19,7 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
+    rollupOptions: { input: ['index.html', 'tv.html'] },
     license: { fileName: 'third-party-notices.txt' },
     assetsInlineLimit: 1024,
     chunkSizeWarningLimit: 650,

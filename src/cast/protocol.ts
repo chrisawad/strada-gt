@@ -24,9 +24,18 @@ export type Frame = View & { type: 'raceView'; revision: number }
 const round = (n: number) => Math.round(n * 1000) / 1000
 export function publicCar(car: Car) {
   return {
-    name: car.name, paint: car.paint, s: round(car.s), x: round(car.x), speed: round(car.speed),
-    yaw: round(car.yaw), steer: round(car.steer), slip: round(car.slip), roll: round(car.roll),
-    accel: round(car.accel), braking: car.braking, finish: round(car.finish),
+    name: car.name,
+    paint: car.paint,
+    s: round(car.s),
+    x: round(car.x),
+    speed: round(car.speed),
+    yaw: round(car.yaw),
+    steer: round(car.steer),
+    slip: round(car.slip),
+    roll: round(car.roll),
+    accel: round(car.accel),
+    braking: car.braking,
+    finish: round(car.finish),
   }
 }
 export function toCar(v: DisplayCar): Car {
@@ -37,24 +46,49 @@ const fields = ['type', 'revision', 'track', 'mode', 'stage', 'units', 'laps', '
 const stages: Stage[] = ['home', 'grid', 'loading', 'countdown', 'running', 'paused', 'finished', 'results']
 const modes: Mode[] = ['Race', 'Time trial', 'Multiplayer']
 function shape(value: unknown, fields: string[]) {
-  return !!value && typeof value === 'object' && !Array.isArray(value) &&
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
     Object.keys(value).length === fields.length &&
-    fields.every(k => Object.prototype.hasOwnProperty.call(value, k))
+    fields.every((k) => Object.prototype.hasOwnProperty.call(value, k))
+  )
 }
 const between = (n: number, a: number, b: number) => Number.isFinite(n) && a <= n && n <= b
 function validCar(car: DisplayCar) {
-  return shape(car, keys) && validName(car.name) && validPaint(car.paint) && typeof car.braking === 'boolean' &&
-    between(car.s,-64,20000) && between(car.x,-12,12) && between(car.speed,0,90) &&
-    between(car.accel,-100,100) && between(car.finish,0,86400) &&
-    [car.roll, car.steer, car.slip, car.yaw].every(n => between(n,-1.2,1.2))
+  return (
+    shape(car, keys) &&
+    validName(car.name) &&
+    validPaint(car.paint) &&
+    typeof car.braking === 'boolean' &&
+    between(car.s, -64, 20000) &&
+    between(car.x, -12, 12) &&
+    between(car.speed, 0, 90) &&
+    between(car.accel, -100, 100) &&
+    between(car.finish, 0, 86400) &&
+    [car.roll, car.steer, car.slip, car.yaw].every((n) => between(n, -1.2, 1.2))
+  )
 }
 export function validFrame(input: unknown): input is Frame {
   const v = input as Frame
-  return shape(v, fields) && v.type === 'raceView' && Number.isSafeInteger(v.revision) && v.revision >= 0 &&
-    isCircuit(v.track) && validLaps(v.laps) && stages.includes(v.stage) && modes.includes(v.mode) &&
-    (v.units === 'km/h' || v.units === 'mph') && Number.isInteger(v.count) && between(v.count,-1,3) &&
-    between(v.time,0,86400) && Array.isArray(v.cars) && v.cars.length > 0 && v.cars.length <= 6 &&
+  return (
+    shape(v, fields) &&
+    v.type === 'raceView' &&
+    Number.isSafeInteger(v.revision) &&
+    v.revision >= 0 &&
+    isCircuit(v.track) &&
+    validLaps(v.laps) &&
+    stages.includes(v.stage) &&
+    modes.includes(v.mode) &&
+    (v.units === 'km/h' || v.units === 'mph') &&
+    Number.isInteger(v.count) &&
+    between(v.count, -1, 3) &&
+    between(v.time, 0, 86400) &&
+    Array.isArray(v.cars) &&
+    v.cars.length > 0 &&
+    v.cars.length <= 6 &&
     v.cars.every(validCar)
+  )
 }
 
 // A three-driver grid fills the screen, and an odd last row expands to fit.

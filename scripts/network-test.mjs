@@ -50,10 +50,32 @@ async function enter(url, name, paint) {
   })
   await page.addInitScript(
     (profile) => {
+      window.hornPeak = 0
+      const connect = AudioNode.prototype.connect
+      AudioNode.prototype.connect = function (to, ...args) {
+        if (this instanceof OscillatorNode && this.frequency.value === 410 && to instanceof GainNode) {
+          const volume = to.gain.setTargetAtTime
+          to.gain.setTargetAtTime = function (value, ...params) {
+            window.hornPeak = Math.max(value, window.hornPeak)
+            return volume.call(this, value, ...params)
+          }
+        }
+        return connect.call(this, to, ...args)
+      }
       if (!localStorage.getItem('strada-gt:v1:driver'))
         localStorage.setItem('strada-gt:v1:driver', JSON.stringify(profile))
     },
-    { name, paint, laps: 1, track: 'riviera', throttle: 'Auto', quality: 'Low', sound: false, touch: false },
+    {
+      name,
+      paint,
+      laps: 1,
+      track: 'riviera',
+      throttle: 'Auto',
+      quality: process.env.SAVE_RACE ? 'High' : 'Low',
+      sound: paint < 2,
+      camera: paint === 0 ? 'Hood' : 'Chase',
+      touch: paint === 0,
+    },
   )
   await page.goto(url, { waitUntil: 'domcontentloaded' })
   return page
@@ -116,6 +138,20 @@ async function room(url) {
       })
     }
   }
+  // Cast from the guest to verify TV camera order always follows the grid.
+  await click(b, 'Cast')
+  await click(b, 'Pair TV browser')
+  const pairCode = await b.locator('.screen-code strong').innerText()
+  expect(pairCode).toMatch(/^[A-HJ-NP-Z2-9]{6}$/)
+  const viewer = await browser.newPage({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' })
+  sites.push(viewer)
+  viewer.on('pageerror', (e) => errors.push(e.message))
+  await viewer.goto(new URL('tv.html', url).href)
+  await viewer.getByLabel('TV code').fill(pairCode.toLowerCase())
+  await click(viewer, 'Connect')
+  await expect(viewer.locator('.drivers li span')).toHaveText(['Ariel', 'Blair'], wait)
+  await click(b, 'Continue')
+  console.log('PASS  Read-only TV paired using a separate six-character code')
   await click(a, /Start race/i)
   await Promise.all(
     [a, b].map(async (page) => {
@@ -127,6 +163,19 @@ async function room(url) {
     }),
   )
   console.log('PASS  Loaded both worlds and accelerated through a synchronized start')
+  await expect(viewer.locator('.driver b')).toHaveText(['Ariel', 'Blair'], wait)
+  await expect(viewer.locator('.speed').first()).not.toHaveText('0 km/h', wait)
+  expect((await viewer.locator('body').innerText()).includes(code)).toBeFalsy()
+  console.log('PASS  TV shows one separate live view per driver in grid order')
+  if (process.env.SAVE_CAST) await viewer.screenshot({ path: 'screenshots/tv-live-grid.jpg', quality: 94 })
+  const hornLevel = (page) => page.evaluate(() => window.hornPeak)
+  expect(await hornLevel(b)).toBe(0)
+  await a.keyboard.down('h')
+  await expect.poll(() => hornLevel(a)).toBeGreaterThan(0.4)
+  await expect.poll(() => hornLevel(b), { timeout: 8000 }).toBeGreaterThan(0)
+  await a.keyboard.up('h')
+  expect(await hornLevel(b)).toBeLessThan(await hornLevel(a))
+  console.log('PASS  Horn is louder locally and audible on the nearby second client')
   // Lose speed in one client and verify the other sees the change over WebRTC.
   await b.keyboard.down('ArrowDown')
   await expect
@@ -135,8 +184,26 @@ async function room(url) {
   await b.keyboard.up('ArrowDown')
   await expect(a.locator('.status b').first()).toContainText('1 / 2', wait)
   await expect(b.locator('.status b').first()).toContainText('2 / 2', wait)
+  await expect(a.getByRole('img', { name: 'Rear-view mirror' })).toBeVisible({ timeout: 12000 })
+  await expect(b.locator('.rear-mirror')).toBeHidden()
+  if (process.env.SAVE_RACE) {
+    await a.screenshot({ path: 'screenshots/hood-mirror.jpg', quality: 95 })
+    await a.setViewportSize({ width: 390, height: 844 })
+    await a.waitForTimeout(240)
+    await a.screenshot({ path: 'screenshots/hood-portrait.jpg', quality: 95 })
+    await a.setViewportSize({ width: 854, height: 480 })
+  }
+  await a.keyboard.press('c')
+  await expect(a.locator('.rear-mirror')).toBeHidden()
+  console.log('PASS  A trailing driver appears in the hood mirror, hidden in chase view')
   console.log('PASS  Independent controls and replicated positions')
   if (full) {
+    if (process.env.SAVE_CAST) {
+      await expect
+        .poll(async () => Number(await b.locator('.dial strong').textContent()), { timeout: 32000 })
+        .toBeGreaterThan(125)
+      await viewer.screenshot({ path: 'screenshots/tv-live-race.jpg', quality: 95 })
+    }
     await Promise.all(
       [a, b].map((page) =>
         expect(page.getByRole('heading', { name: 'Race results' })).toBeVisible({ timeout: 160000 }),
@@ -148,6 +215,8 @@ async function room(url) {
     console.log('Race finish', result)
     expect(result).toEqual(await standings(b))
     expect(result.every((s) => !s.includes('DNF'))).toBe(true)
+    await expect(viewer.locator('#screen h1')).toHaveText('Race results', wait)
+    await expect(viewer.locator('.drivers li strong')).toHaveCount(2)
     await click(a, 'Return to grid')
     console.log('PASS  Both drivers finished with identical results')
   } else {
@@ -156,6 +225,13 @@ async function room(url) {
   }
   await expect(button(a, /Start race/i)).toBeEnabled(wait)
   await expect(b.locator('.roster li')).toHaveCount(2, wait)
+  await expect(viewer.locator('#screen h1')).toHaveText('Starting grid', wait)
+  await click(b, 'Manage Cast')
+  await click(b, 'Stop casting')
+  await click(b, 'Close')
+  await expect(viewer.getByLabel('TV code')).toBeVisible(wait)
+  await viewer.close()
+  console.log('PASS  The TV clears on disconnect')
   await click(b, 'Leave')
   await expect(a.locator('.lobby-problem')).toContainText('left the game', wait)
   await click(a, 'Back to menu')

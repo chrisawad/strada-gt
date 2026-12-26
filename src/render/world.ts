@@ -6,6 +6,8 @@ import { roadSurface } from './road.ts'
 import { fixtures } from './furniture.ts'
 import { carKit, vehicle } from './vehicle.ts'
 import { tireEffects } from './effects.ts'
+import { createMirror } from './mirror.ts'
+import { behind } from '../game/mirror.ts'
 import type { Track } from '../game/tracks.ts'
 import type { CameraMode, Car } from '../game/drive.ts'
 import { clamp, damp, delta, TAU } from '../game/math.ts'
@@ -46,6 +48,9 @@ export async function createWorld(
   scene.add(player.group, effects.group)
   const others: ReturnType<typeof vehicle>[] = []
   const target = new THREE.Vector3()
+  const frame = canvas.parentElement?.querySelector<HTMLElement>('.rear-mirror')
+  let mirror: ReturnType<typeof createMirror> | undefined
+  let showing = false
   let width = 0,
     height = 0,
     aspect = 1
@@ -117,13 +122,14 @@ export async function createWorld(
     cast(player)
     const portrait = clamp((1.25 - aspect) / 0.75)
     const hood = view === 'Hood' && !photo
+    showing = !!frame && !tile && hood && countdown < 0 && behind(c, rivals, track.length, showing)
     player.group.visible = true
     const near = view === 'Close'
     const force = reduced ? 0 : 1
     const fast = clamp((c.speed - 12) / 65)
     const angle = f.heading + (c.yaw + c.slip * 0.42) * (hood ? 0.57 : 0.26)
     const id = tile?.id ?? 0
-    const spring = springs[id] ??= { bearing: angle, smoothedX: c.x, roll: 0 }
+    const spring = (springs[id] ??= { bearing: angle, smoothedX: c.x, roll: 0 })
     let { bearing, smoothedX, roll } = spring
     if (Math.abs(smoothedX - c.x) > 4.5) {
       bearing = angle
@@ -184,13 +190,18 @@ export async function createWorld(
       const lateral = Math.abs(rival.x - c.x)
       const separation = Math.hypot(gap * 0.51, lateral)
       const opacity = noContact ? clamp((separation - 1.15) / 1.17) : 1
-      model.group.visible = gap > -6 && gap < 355 && opacity > 0.01 && (!rival.finish || gap > 6)
+      model.group.visible =
+        gap > (showing ? -92 : -6) && gap < 355 && opacity > 0.01 && (!rival.finish || gap > 6)
       if (model.group.visible) {
         model.set(rival, track, opacity)
         if (gap < 84 && opacity > 0.65) cast(model)
       }
     }
     renderer.render(scene, camera)
+    if (showing && frame) {
+      mirror ??= createMirror(renderer, scene, track, frame, compact)
+      mirror.render(c, player.group)
+    } else mirror?.hide()
   }
   const project = (car: Car) => {
     const p = track.sample(car.s, car.x)
@@ -198,6 +209,7 @@ export async function createWorld(
     return { x: (local.x + 1) * 50, y: (1 - local.y) * 50, visible: local.z > 0 && local.z < 1 }
   }
   function dispose() {
+    mirror?.dispose()
     const resources = new Set<{ dispose(): void }>([shadow])
     for (const map of Object.values(art)) if (map) resources.add(map)
     for (const kit of [closeKit, farKit]) for (const item of Object.values(kit)) resources.add(item)

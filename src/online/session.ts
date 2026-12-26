@@ -1,7 +1,7 @@
 import { createGroupMultiplayer, type GroupJoin, type GroupResponse } from '@chrisawad/multiplayer/group'
-import { read, write } from '../game/profile.ts'
-import { cloneCar, drive, hz, unpackInput, type Car } from '../game/drive.ts'
-import { clamp } from '../game/math.ts'
+import { read, roomKey, write } from '../game/profile.ts'
+import { cloneCar, drive, hornBit, hz, unpackInput, type Car } from '../game/drive.ts'
+import { clamp, delta } from '../game/math.ts'
 import { getTrack } from '../game/tracks.ts'
 import {
   applyPacket,
@@ -29,7 +29,7 @@ export type RoomView = {
 }
 type Link = ReturnType<ReturnType<typeof createGroupMultiplayer<RaceProtocol>>>
 export function ticket(): Ticket | null {
-  const r = read('resume', true)
+  const r = read(roomKey, true)
   return r &&
     typeof r.token === 'string' &&
     /^[A-Z2-9]{5}$/.test(r.code) &&
@@ -46,6 +46,7 @@ export class Session {
   private attempts = 0
   private local: RaceState | null = null
   private lastPacket: number[] = []
+  private honking: number[] = []
   private request: JoinRequest
   private config: RaceSettings
   private open: ReturnType<typeof createGroupMultiplayer<RaceProtocol>>
@@ -115,17 +116,13 @@ export class Session {
     switch (event.type) {
       case 'error':
         this.update({ status: 'error', message: event.message })
-        if (event.fatal && this.view.code === ticket()?.code) write('resume', null, true)
+        if (event.fatal && this.view.code === ticket()?.code) write(roomKey, null, true)
         break
       case 'welcome':
         if (typeof event.role !== 'number') return
         this.attempts = 0
         this.syncTime = 0
-        write(
-          'resume',
-          { code: event.code, token: event.token, saved: Date.now(), config: this.config },
-          true,
-        )
+        write(roomKey, { code: event.code, token: event.token, saved: Date.now(), config: this.config }, true)
         this.update({ code: event.code, seat: event.role, public: !!event.public })
         break
       case 'presence':
@@ -136,8 +133,14 @@ export class Session {
         if (!this.syncTime || this.local?.stage !== 'racing')
           this.offset = this.syncTime ? Math.max(this.offset, offset) : offset
         this.syncTime = Date.now()
-        if (this.local?.heat !== event.race.heat || this.local.cars.length !== event.race.cars.length)
+        if (
+          this.local?.heat !== event.race.heat ||
+          this.local.cars.length !== event.race.cars.length ||
+          this.local.stage !== event.race.stage
+        ) {
           this.lastPacket = []
+          this.honking = []
+        }
         this.local = event.race
         const seat = event.seat ?? this.view.seat
         if (pending) for (const p of pending) applyPacket(this.local, seat, p)
@@ -145,8 +148,15 @@ export class Session {
         break
       }
       case 'pedals':
-        if (this.local && applyPacket(this.local, event.seat, event))
+        if (this.local && applyPacket(this.local, event.seat, event)) {
           this.lastPacket[event.seat] = event.inputs.at(-1)!
+          if (
+            !document.hidden &&
+            event.inputs.some((n) => n & hornBit) &&
+            Math.abs(this.elapsed() * hz - this.local.cars[event.seat].ticks) < hz
+          )
+            this.honking[event.seat] = performance.now() + 160
+        }
         break
     }
   }
@@ -216,6 +226,19 @@ export class Session {
       return [car]
     })
   }
+  hornVolume(listener: Car, length: number) {
+    const race = this.local
+    if (race?.stage !== 'racing') return 0
+    let volume = 0
+    const now = performance.now()
+    for (let i = 0; i < this.honking.length; i++) {
+      const car = race.cars[i]
+      if (!car || car.finish || i === this.view.seat || !(this.honking[i] > now)) continue
+      const distance = Math.hypot(delta(car.s - listener.s, length), car.x - listener.x)
+      volume = Math.max(volume, 0.72 * clamp(1 - distance / 85) ** 1.6)
+    }
+    return volume
+  }
   close(leave = true) {
     if (this.ended) return
     this.ended = true
@@ -225,7 +248,7 @@ export class Session {
     window.clearTimeout(this.retryTimer)
     if (leave) {
       this.link?.send({ type: 'leave' })
-      if (this.view.code === ticket()?.code || this.request.type === 'resume') write('resume', null, true)
+      if (this.view.code === ticket()?.code || this.request.type === 'resume') write(roomKey, null, true)
     }
     this.link?.close()
   }

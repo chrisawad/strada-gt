@@ -3,8 +3,11 @@ import type { Track } from './tracks.ts'
 
 export const hz = 60
 export const step = 1 / hz
-export type Controls = { steer: number; throttle: number; brake: number; handbrake: boolean }
+export type Controls = { steer: number; throttle: number; brake: number; handbrake: boolean; horn?: boolean }
 export const neutral = (): Controls => ({ steer: 0, throttle: 0, brake: 0, handbrake: false })
+export const hornBit = 1 << 25
+export const handling = 2
+const assistance = 0.42
 
 export const paints = ['#075fff', '#ff3824', '#ffd220', '#f3f3ee', '#1bc79a', '#a275fd', '#fa6011', '#28d9fc']
 export const paintNames = ['Cobalt', 'Rosso', 'Solar', 'Pearl', 'Jade', 'Iris', 'Ember', 'Glacier']
@@ -49,7 +52,8 @@ export function packInput(u: Controls) {
     127 +
     Math.round(clamp(u.throttle) * 255) * 256 +
     Math.round(clamp(u.brake) * 255) * 65536 +
-    (u.handbrake ? 16777216 : 0)
+    (u.handbrake ? 16777216 : 0) +
+    (u.horn ? hornBit : 0)
   )
 }
 export function unpackInput(bits: number): Controls {
@@ -58,22 +62,33 @@ export function unpackInput(bits: number): Controls {
     throttle: ((bits >> 8) & 255) / 255,
     brake: ((bits >> 16) & 255) / 255,
     handbrake: (bits & 16777216) !== 0,
+    horn: (bits & hornBit) !== 0,
   }
 }
 export const isInput = (n: unknown): n is number =>
-  typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 33554432 && (n & 255) < 255
+  typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 2 ** 26 && (n & 255) < 255
 
 // The car lives in the road's moving reference frame. s is distance along
 // the centreline, x is signed offset to the right, yaw is relative heading.
 // A grip limit and a speed-dependent steering ratio permit understeer.
 // The restoring torque helps a short button press settle back into line.
-export function drive(c: Car, u: Controls, track: Track, totalLaps: number, assist: boolean) {
+export function drive(
+  c: Car,
+  u: Controls,
+  track: Track,
+  totalLaps: number,
+  assist: boolean,
+  model = handling,
+) {
   if (c.finish) return
   const f = track.near(c.s)
   const width = track.info.width
   const onDirt = Math.abs(c.x) > width - 0.15
   const v = c.speed
-  c.steer = damp(c.steer, u.steer, Math.abs(u.steer) < 0.1 ? 11 : 7.7, step)
+  // Only recordings made before the handling update use the old steering.
+  const classic = model === 1
+  const response = Math.abs(u.steer) < 0.05 ? 16 : c.steer * u.steer < 0 ? 20 : 10.6
+  c.steer = damp(c.steer, u.steer, classic ? (Math.abs(u.steer) < 0.1 ? 11 : 7.7) : response, step)
   c.hit = Math.max(0, c.hit - step * 2.6)
   c.shift = Math.max(0, c.shift - step)
   c.braking = u.brake > 0.16 || u.handbrake
@@ -88,14 +103,17 @@ export function drive(c: Car, u: Controls, track: Track, totalLaps: number, assi
   }
   const revs = v / topGearSpeeds[c.gear]
   c.rpm = damp(c.rpm, clamp(revs * 8420 + u.throttle * 560, 1050 + u.throttle * 2100, 8680), 18, step)
-  const gas = c.braking ? 0 : u.throttle
+  const oversteer = u.handbrake && v > 10
+  const sliding = !classic && oversteer && Math.abs(c.steer) > 0.08 && u.brake < 0.1
+  // Trail the throttle in a slide. The service brake always cuts the throttle.
+  const gas = sliding ? u.throttle * 0.42 : c.braking || (!classic && u.brake > 0.04) ? 0 : u.throttle
   const force = (c.shift > 0 ? 0.16 : 1) * gas * (10.65 - 0.075 * v) * (1 - 0.19 * Math.pow(revs - 0.74, 2))
   const drag = 0.57 + 0.00081 * v * v + (1 - gas) * 0.88 + (onDirt ? v * 0.296 + 1.6 : 0)
   const accel =
     force -
     drag -
     9.81 * f.slope -
-    17.8 * u.brake -
+    (classic ? 17.8 : 19.5) * u.brake -
     (u.handbrake ? 7 : 0) +
     c.drafting * gas * (1.4 + v * 0.025)
   c.speed = v === 0 && gas === 0 ? 0 : clamp(v + accel * step, 0, 86)
@@ -105,12 +123,13 @@ export function drive(c: Car, u: Controls, track: Track, totalLaps: number, assi
   const bend = f.curve / (1 - f.curve * c.x)
   const centrifugal = bend * v * v + f.bank * 9.81
   const steerPower = clamp(v / 15) * Math.min(grip, 10 + 0.31 * v)
-  const input = c.steer * steerPower
-  const follow = assist ? 0.74 : 0.47
+  const input = c.steer * steerPower * (sliding ? 1.18 : 1)
+  const follow = classic ? (assist ? 0.74 : 0.47) : assist ? assistance : 0
   const cornering = clamp(input + follow * centrifugal, -grip, grip)
   const sideAccel = cornering - centrifugal - (onDirt ? Math.sign(c.x) * 0.52 : 0)
-  const oversteer = u.handbrake && v > 10
-  const returning = assist ? 2.9 : 2.1
+  // Lifting the handbrake restores normal damping. Countersteering catches
+  // the tail more quickly than simply letting go of the steering button.
+  const returning = classic ? (assist ? 2.9 : 2.1) : sliding ? 1.95 : c.yaw * u.steer < 0 ? 4.8 : 2.9
   c.yaw = clamp(c.yaw + (sideAccel / Math.max(8, v) - returning * c.yaw) * step, -0.47, 0.47)
   c.slip = damp(c.slip, oversteer ? c.steer * 0.44 : (input / grip) * 0.051, oversteer ? 5.4 : 6.8, step)
   c.roll = damp(c.roll, cornering / grip, 6, step)
@@ -148,12 +167,12 @@ export function drive(c: Car, u: Controls, track: Track, totalLaps: number, assi
 
 // Interpolate the times at which the recorded car crossed the current
 // distance. A live difference keeps the ghost useful even when it is behind.
-export function replayClock(track: Track, tape: number[], assist: boolean) {
+export function replayClock(track: Track, tape: number[], assist: boolean, model = handling) {
   const car = makeCar(0, 'Best lap', 0, true)
   const positions = new Float64Array(tape.length + 1)
   positions[0] = car.s
   for (let i = 0; i < tape.length; i++) {
-    drive(car, unpackInput(tape[i]), track, 1, assist)
+    drive(car, unpackInput(tape[i]), track, 1, assist, model)
     positions[i + 1] = car.s
   }
   if (!car.finish) return null
@@ -212,7 +231,9 @@ export function botInput(c: Car, track: Track, cars: Car[], skill: number, lane:
   goal = clamp(goal, -track.info.width + 1.2, track.info.width - 1.2)
   const curve = mix(f.curve, future.curve, 0.6)
   const steer = clamp(
-    (goal - c.x) * 0.22 - c.yaw * Math.max(6, v * 0.31) + (0.26 * curve * v * v) / (10 + 0.31 * v),
+    (goal - c.x) * 0.22 -
+      c.yaw * Math.max(6, v * 0.31) +
+      ((1 - assistance) * curve * v * v) / (10 + 0.31 * v),
     -1,
     1,
   )

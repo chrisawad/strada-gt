@@ -1,0 +1,99 @@
+#pair {
+  position: fixed;
+  inset: 0;
+  padding: 8vmin 6vw;
+  background:
+    linear-gradient(90deg, #060911f5, #080d16cc 40%, #080d1622),
+    url('/art/cover.webp') center/cover;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  overflow: auto;
+}
+[hidden] {
+  display: none !important;
+}
+#pair p,
+#pair a,
+button,
+label {
+  font-size: clamp(16px, 2.5vmin, 38px);
+  line-height: 1.3;
+}
+#pair p {
+  max-width: 26em;
+  margin-block: 2vmin;
+}
+#pair a {
+  color: white;
+}
+#note {
+  color: #ffdb24;
+  min-height: 1.4em;
+}
+form {
+  margin-top: 3vmin;
+}
+form div,
+nav {
+  display: flex;
+  gap: 1.5vmin;
+}
+input,
+button {
+  font: inherit;
+  background: #060911d9;
+  color: white;
+  border-radius: 1.2vmin;
+  border: 1px solid #ffffff57;
+  padding: 0.55em 1em;
+  min-height: 44px;
+}
+input {
+  width: 7em;
+  font: bold 4.8vmin monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 0.4em;
+}
+label {
+  display: block;
+  margin-bottom: 0.5em;
+}
+button {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: clamp(14px, 2.3vmin, 35px);
+}
+form button {
+  background: #ffdb24;
+  color: #10141e;
+}
+button:disabled {
+  opacity: 0.6;
+}
+nav {
+  position: fixed;
+  top: 2%;
+  right: 2%;
+  transition: opacity 0.2s;
+}
+nav.idle:not(:hover, :focus-within) {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (max-height: 450px) {
+  #pair {
+    justify-content: flex-start;
+    padding-block: 4vmin;
+  }
+}
+@media (orientation: portrait) {
+  #pair p {
+    max-width: 22em;
+  }
+  input {
+    font-size: 6vw;
+  }
+}

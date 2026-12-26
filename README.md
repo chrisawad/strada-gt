@@ -18,15 +18,30 @@ Select a circuit and press **Start race**. **Race setup** changes the number of 
 
 | Action | Keyboard | Touch | Standard gamepad |
 | --- | --- | --- | --- |
-| Steer | Left and right arrows or A and D | Steering arrows | Left stick or D-pad |
+| Steer | Left and right arrows or A and D | Arrows or tilt | Left stick or D-pad |
 | Accelerate | Up arrow or W | Gas or automatic | Right trigger or A |
 | Brake | Down arrow or S | Brake | Left trigger or B |
 | Handbrake | Space | Drift | X |
+| Horn | H | Horn icon | LB or left stick click |
 | Change camera | C | Camera icon | Y |
 | Sound | M | Race menu | Race menu |
 | Pause solo or open online menu | Escape or P | Pause or menu icon | Start |
 
+Use **Brake** to cut the throttle and scrub speed. Hold **Drift** while turning to slide the rear tires, then release and steer into the slide to catch it. You can slide a thumb between neighboring buttons, hold several controls at once and drag away to release. Steering assist corrects part of the turn. Switch it off in Settings for full control.
+
+For tilt, choose **Settings → Tilt steering** and grant motion access if prompted. Hold the phone at a comfortable angle and press **Center steering**. Try **Gentle** for long sweeping turns or **Quick** for smaller movements. The arrows override tilt. You can recenter from the pause or race menu. The game processes orientation readings on your device and saves just your preferences.
+
+Switch to **Hood** for the first-person view. A live mirror appears while another driver is close behind. Horn taps carry to nearby drivers in multiplayer. Sound settings apply to the horn too.
+
 Pause a solo race and choose **Photo mode** to orbit the car. Drag, use the arrow keys or tap the rotate buttons. Zoom with the wheel, plus and minus keys or the zoom buttons. The download button saves a PNG of the 3D scene without the dashboard.
+
+## Race on a TV
+
+Choose **Cast** on the home screen, in the lobby or from the race menu. In Chrome on Android or desktop, choose **Choose TV** and select your Cast display. Just one player needs to cast. Start or join a race on each device as usual. Solo racing fills the TV. Multiplayer splits it into two to six independent chase cameras in starting grid order. Sound and controls stay on each player's device.
+
+For a browser display, choose **Pair TV browser**. Open the [TV view](https://chrisawad.github.io/strada-gt/tv.html) on a screen on the same network and enter the six-character TV code, or open the TV link on a second monitor. The TV code expires after three minutes and accepts one screen. Keep it separate from the five-character room code. Open Cast again and choose **Stop casting** to disconnect.
+
+The [shared Cast library](https://github.com/chrisawad/cast) loads the Google sender SDK on demand or when resuming the tab's saved Cast session. The browser alternative uses a dedicated WebRTC connection. The display receives driver names, paint colors, race information and car movement. The sender leaves out room invitations, rejoin tokens, raw inputs and motion readings. TVs without WebGL 2 use a lighter renderer.
 
 ## Install and play offline
 
@@ -65,5 +80,7 @@ The production build includes a content-versioned service worker and third-party
 ## Deployment
 
 [GitHub Actions](.github/workflows/pages.yml) installs the locked dependencies, tests physics and networking, compiles the site, runs Chromium checks and deploys only `dist/` from `main`. Pull requests run verification without deploying. Configure GitHub Pages to use GitHub Actions. The optional repository variable `TURN_WORKER_URL` points to the shared public relay endpoint. Values prefixed with `VITE_` are part of the browser bundle and must be public. No relay credentials belong in the repository.
+
+For native Google Cast, register the deployment's HTTPS `receiver.html` as a custom receiver and set the repository variable `CAST_APP_ID`. For a local release build, set `VITE_CAST_APP_ID` before building. Without an ID the browser pairing option still works. The production build emits a classic receiver bundle for the Cast runtime. Run `pnpm build` and `pnpm preview` to test it. The Playwright tests stand in for Google’s device transport while using the real sender and receiver code.
 
 [Artwork and asset inputs](ARTWORK.md) · [Third-party notices](https://chrisawad.github.io/strada-gt/third-party-notices.txt)

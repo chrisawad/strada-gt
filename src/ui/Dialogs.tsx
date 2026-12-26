@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
   ArrowLeftRight,
   Camera,
@@ -10,6 +10,7 @@ import {
   Monitor,
   RotateCcw,
   Settings2,
+  Smartphone,
   SlidersHorizontal,
   Timer,
   Trophy,
@@ -21,6 +22,7 @@ import { difficulties, paintNames, paints, views } from '../game/drive.ts'
 import { bestFor, setupKey, validName, type Profile } from '../game/profile.ts'
 import { circuits } from '../game/tracks.ts'
 import { formatClock, ordinal } from '../game/math.ts'
+import { tilt } from '../game/tilt.ts'
 import { useFullscreen, useInstall } from '../platform.ts'
 
 export type Change = (patch: Partial<Profile>) => void
@@ -219,6 +221,100 @@ export function Setup({ settings: p, change, close }: Preferences & { close: () 
   )
 }
 
+export function TiltOptions({ settings: p, change }: Preferences) {
+  const state = useSyncExternalStore(tilt.subscribe, tilt.status)
+  const marker = useRef<HTMLSpanElement>(null)
+  const [asking, ask] = useState(false)
+  const [message, show] = useState('')
+  const [centered, confirm] = useState(false)
+  useEffect(() => {
+    if (state !== 'ready' || !p.tilt) return
+    const draw = () => {
+      const x = tilt.value(p.sensitivity)
+      if (marker.current) marker.current.style.left = 50 + 48 * x + '%'
+      frame = requestAnimationFrame(draw)
+    }
+    let frame = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(frame)
+  }, [p.sensitivity, p.tilt, state])
+  useEffect(() => {
+    if (!centered) return
+    const cancel = window.setTimeout(() => confirm(false), 1500)
+    return () => clearTimeout(cancel)
+  }, [centered])
+  async function toggle() {
+    if (asking) return
+    show('')
+    if (p.tilt) {
+      change({ tilt: false })
+      return
+    }
+    ask(true)
+    if (await tilt.enable()) change({ tilt: true })
+    else
+      show(
+        tilt.status() === 'denied'
+          ? 'Motion access was denied. Allow motion for this site to use tilt steering.'
+          : tilt.status() === 'insecure'
+            ? 'Tilt steering needs a secure connection.'
+            : 'No orientation sensor is available here. Use the steering buttons or keys.',
+      )
+    ask(false)
+  }
+  return (
+    <div className="tilt-controls">
+      <div className="switches">
+        <Switch
+          title="Tilt steering"
+          active={p.tilt}
+          toggle={() => void toggle()}
+          small="Turn your phone like a steering wheel."
+        />
+      </div>
+      {message && (
+        <p className="hint" role="status">
+          {message}
+        </p>
+      )}
+      {p.tilt &&
+        (state === 'ready' ? (
+          <>
+            <Choice
+              title="Tilt sensitivity"
+              icon={<Smartphone />}
+              items={['Gentle', 'Normal', 'Quick'] as const}
+              value={p.sensitivity}
+              onChange={(sensitivity) => change({ sensitivity })}
+            />
+            <div className="tilt-line" aria-hidden="true">
+              <span ref={marker} />
+            </div>
+            <p className="hint">
+              Hold the phone in your driving position and center the dot. The arrows still work.
+            </p>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                tilt.recenter()
+                confirm(true)
+              }}
+            >
+              <RotateCcw />
+              {centered ? 'Steering centered' : 'Center steering'}
+            </button>
+          </>
+        ) : (
+          <p className="hint" role="status">
+            {state === 'waiting' || state === 'idle'
+              ? 'Hold your phone level to set the center…'
+              : 'No motion detected. Use the arrows or keys. Check motion access, then turn tilt off and on to retry.'}
+          </p>
+        ))}
+    </div>
+  )
+}
+
 export function Controls({ p }: { p: Profile }) {
   return (
     <div className="controls-list">
@@ -232,6 +328,7 @@ export function Controls({ p }: { p: Profile }) {
           ['Accelerate', '↑', 'W'],
           ['Brake', '↓', 'S'],
           ['Handbrake', 'Space'],
+          ['Horn', 'H'],
           ['Camera', 'C'],
           ['Sound', 'M'],
           ['Pause / menu', 'Esc', 'P'],
@@ -247,14 +344,19 @@ export function Controls({ p }: { p: Profile }) {
         ))}
       </dl>
       <p className="hint">
-        <strong>Touch</strong> · Hold the steering arrows and pedals.{' '}
+        <strong>Touch</strong> · Slide between arrows, or turn on tilt steering. Tap Drift while turning, then
+        release and countersteer. Use Brake to slow down.{' '}
         {p.throttle === 'Auto'
           ? 'Auto acceleration stays on until you brake.'
           : 'Hold the yellow pedal to accelerate.'}
       </p>
       <p className="hint">
         <strong>Gamepad</strong> · Use the left stick, right trigger for gas, left trigger to brake, X for the
-        handbrake and Y for the camera.
+        handbrake, Y for the camera and LB or the left stick button for the horn.
+      </p>
+      <p className="hint">
+        <strong>Hood camera</strong> · The rear-view mirror appears when another driver closes in behind you.
+        Nearby drivers hear your horn in multiplayer.
       </p>
     </div>
   )
@@ -357,7 +459,7 @@ export function Settings({
       <div className="switches">
         <Switch
           title="Steering assist"
-          small="Helps keep the car in line through turns."
+          small="Adds a small correction in bends. Turn it off for full control."
           active={p.assist}
           toggle={() => change({ assist: !p.assist })}
         />
@@ -369,6 +471,7 @@ export function Settings({
           toggle={() => change({ reduced: !p.reduced })}
         />
       </div>
+      <TiltOptions settings={p} change={change} />
       <button className="primary flat" onClick={close}>
         Done <Check />
       </button>

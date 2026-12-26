@@ -19,6 +19,7 @@ import { formatClock } from '../game/math.ts'
 import { validName, type Profile } from '../game/profile.ts'
 import type { JoinRequest, RoomView, Session } from '../online/session.ts'
 import { Choice, DriverName, Modal, Paints, type Preferences } from './Dialogs.tsx'
+import { CastButton } from './Cast.tsx'
 import { Cover, Country } from './Home.tsx'
 import { FastForward, Logo } from './Logo.tsx'
 
@@ -254,9 +255,12 @@ export function Lobby({
       <Cover id={track.id} />
       <div className="top-bar">
         <Logo />
-        <button className="secondary" onClick={leave}>
-          <LogOut /> Leave
-        </button>
+        <div className="room-menu">
+          <CastButton compact />
+          <button className="secondary" onClick={leave}>
+            <LogOut /> Leave
+          </button>
+        </div>
       </div>
       <div className="lobby">
         {!active ? (

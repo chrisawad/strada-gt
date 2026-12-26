@@ -1,0 +1,134 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Cast, ExternalLink, Monitor, RefreshCw, Unplug } from 'lucide-react'
+import { drawInviteQR } from '@chrisawad/multiplayer/invite'
+import { television } from '../cast/sender.ts'
+import { gameURL } from '../platform.ts'
+import { Modal } from './Dialogs.tsx'
+
+const page = new URL('tv.html', gameURL()).href
+function Code({ code }: { code: string }) {
+  const qr = useRef<HTMLCanvasElement>(null)
+  const link = page + '#screen=' + code
+  useEffect(() => {
+    const node = qr.current
+    if (node)
+      void drawInviteQR(node, link, 192, 2).catch(() => {
+        node.hidden = true
+      })
+  }, [link])
+  return (
+    <>
+      <div className="screen-code">
+        <canvas ref={qr} width="192" height="192" aria-label="Scan on the display to pair it" />
+        <div>
+          <small>TV code</small>
+          <strong>{code}</strong>
+          <small>Expires in 3 minutes</small>
+        </div>
+      </div>
+      <p>Open this address on the TV and enter the code.</p>
+      <code className="tv-address">{page}</code>
+      <a href={link} className="secondary" target="_blank" rel="noopener noreferrer">
+        <ExternalLink />
+        Open TV view
+      </a>
+    </>
+  )
+}
+export function CastButton({ compact = false }: { compact?: boolean }) {
+  const [open, show] = useState(false)
+  const { native, error, pairing, paired, code } = useSyncExternalStore(
+    television.subscribe,
+    television.status,
+  )
+  const connected = native === 'connected' || paired
+  const icon = <Cast aria-hidden="true" />
+  const close = () => {
+    if (pairing) television.stop()
+    if (native === 'picker') television.reset()
+    show(false)
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className={(compact ? 'icon' : 'secondary') + ' cast-tool' + (connected ? ' connected' : '')}
+        aria-label={connected ? 'Manage Cast' : 'Cast'}
+        title={connected ? 'Casting to TV' : 'Cast'}
+        onClick={() => {
+          show(true)
+          void television.prepare()
+        }}
+      >
+        {icon}
+        {!compact && (connected ? 'Casting' : 'Cast')}
+      </button>
+      {open && (
+        <Modal title={connected ? 'Casting to TV' : 'Cast to TV'} close={close} icon={icon}>
+          {connected ? (
+            <>
+              <p>
+                Your TV shows the race. Drive and listen on your device. In multiplayer, every driver gets a
+                separate view on the TV.
+              </p>
+              <button className="primary" onClick={close}>
+                Continue
+              </button>
+              <button className="secondary" onClick={television.stop}>
+                <Unplug /> Stop casting
+              </button>
+            </>
+          ) : pairing ? (
+            <>
+              {code ? <Code code={code} /> : <p role="status">Creating a TV code…</p>}
+              <button className="secondary" onClick={television.stop}>
+                Cancel pairing
+              </button>
+            </>
+          ) : (
+            <>
+              <p>
+                Cast from one device. The TV shows a single view in solo races and splits the screen for up to
+                six drivers in multiplayer.
+              </p>
+              {native === 'unavailable' ? (
+                <p className="hint">
+                  Google Cast is unavailable here. Pair a TV browser or use Chrome on Android or desktop.
+                </p>
+              ) : (
+                <button
+                  className="primary"
+                  disabled={native !== 'ready'}
+                  onClick={() => void television.connect()}
+                >
+                  <Cast />
+                  {native === 'picker' ? 'Connecting…' : native === 'ready' ? 'Choose TV' : 'Loading Cast…'}
+                </button>
+              )}
+              {error && (
+                <p className="hint" role="alert">
+                  {error}
+                </p>
+              )}
+              <button
+                className="secondary"
+                disabled={native === 'picker'}
+                onClick={() => void television.pair()}
+              >
+                <Monitor /> Pair TV browser
+              </button>
+              {(error || native === 'picker' || native === 'unavailable') && (
+                <button className="secondary" onClick={television.reset}>
+                  <RefreshCw /> Reset Cast
+                </button>
+              )}
+              <small className="hint">
+                The TV displays driver names and race data. Keep sound and controls on each device.
+              </small>
+            </>
+          )}
+        </Modal>
+      )}
+    </>
+  )
+}

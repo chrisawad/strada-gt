@@ -1,0 +1,148 @@
+import { createCastSender } from '@chrisawad/cast/sender'
+import { read, write } from '../game/profile.ts'
+import { namespace, type Frame, type View } from './protocol.ts'
+import type { BrowserScreen } from './pair.ts'
+
+const appId = import.meta.env.VITE_CAST_APP_ID?.trim()
+const sender = appId
+  ? createCastSender<Frame>({
+      appId,
+      namespace,
+      mergePending(tail, next) {
+        Object.assign(tail, next)
+        return true
+      },
+    })
+  : undefined
+
+type Status = {
+  native: 'idle' | 'loading' | 'ready' | 'picker' | 'connected' | 'unavailable'
+  error: string
+  pairing: boolean
+  code: string
+  paired: boolean
+}
+let state: Status = { native: 'idle', error: '', pairing: false, code: '', paired: false }
+const subscribers = new Set<() => void>()
+let paired: BrowserScreen | undefined
+let latest: View | undefined
+let revision = Date.now() * 100
+let keepAlive = 0
+let pending: AbortController | undefined
+let request = 0
+
+function update(patch: Partial<Status>) {
+  state = { ...state, ...patch }
+  subscribers.forEach((f) => f())
+}
+function transmit() {
+  if (!latest || !(sender?.isConnected() || state.paired)) return
+  const frame: Frame = { ...latest, type: 'raceView', revision: ++revision }
+  if (sender?.isConnected()) sender.send(frame)
+  else paired?.send(frame)
+}
+function changed() {
+  clearInterval(keepAlive)
+  if (sender?.isConnected() || state.paired) {
+    transmit()
+    keepAlive = window.setInterval(transmit, 4000)
+  }
+}
+sender?.subscribe(() => {
+  write('cast', sender.sessionId() || null, true)
+  update({ native: sender.isConnected() ? 'connected' : 'ready', error: '' })
+  changed()
+})
+
+export const television = {
+  status: () => state,
+  subscribe(fn: () => void) {
+    subscribers.add(fn)
+    return () => {
+      subscribers.delete(fn)
+    }
+  },
+  show(view: View) {
+    latest = view
+    transmit()
+  },
+  async prepare() {
+    if (state.native !== 'idle' && state.native !== 'unavailable') return
+    update({ native: 'loading' })
+    const available = await sender?.load()
+    if (!sender?.isConnected()) update({ native: available ? 'ready' : 'unavailable' })
+  },
+  async connect() {
+    if (!sender || state.native !== 'ready' || state.pairing || state.paired) return
+    update({ native: 'picker', error: '' })
+    const picker = (pending = new AbortController())
+    try {
+      await sender.connect({ signal: picker.signal })
+    } catch (e) {
+      if (!picker.signal.aborted)
+        update({ native: 'ready', error: e instanceof Error ? e.message : 'Choose the TV again.' })
+    } finally {
+      if (pending === picker) {
+        pending = undefined
+        if (!sender.isConnected()) update({ native: 'ready' })
+      }
+    }
+  },
+  reset() {
+    pending?.abort()
+    pending = undefined
+    sender?.detach()
+    write('cast', null, true)
+    update({ native: 'idle', error: '' })
+    void television.prepare()
+  },
+  stop() {
+    request++
+    pending?.abort()
+    pending = undefined
+    if (sender?.isConnected()) sender.stop()
+    paired?.close()
+    paired = undefined
+    update({ paired: false, pairing: false, code: '', error: '' })
+    changed()
+  },
+  async pair() {
+    if (state.pairing || state.paired || state.native === 'picker' || sender?.isConnected()) return
+    const turn = ++request
+    update({ pairing: true, error: '' })
+    function fail(message: string) {
+      if (turn !== request) return
+      television.stop()
+      update({ error: message })
+    }
+    try {
+      const { openScreen } = await import('./pair.ts')
+      if (turn !== request) return
+      paired = openScreen(
+        (code) => {
+          if (turn === request) update({ code })
+        },
+        () => {
+          if (turn !== request) return
+          update({ pairing: false, paired: true, code: '', error: '' })
+          changed()
+        },
+        fail,
+      )
+    } catch {
+      fail('Couldn’t start pairing. Reconnect to Wi-Fi and try again.')
+    }
+  },
+}
+const saved = read('cast', true)
+if (typeof saved === 'string' && saved && sender) void sender.resume(saved)
+const resume = () => {
+  if (!document.hidden && sender?.isConnected()) void sender.resume()
+}
+document.addEventListener('visibilitychange', resume)
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) resume()
+})
+window.addEventListener('pagehide', () => {
+  if (paired) television.stop()
+})

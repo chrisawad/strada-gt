@@ -1,5 +1,15 @@
 import type { GroupRules, GroupSave, GroupTypes } from '@chrisawad/multiplayer/group'
-import { cloneCar, drive, hz, isInput, makeCar, paints, unpackInput, type Car } from '../game/drive.ts'
+import {
+  cloneCar,
+  drive,
+  handling,
+  hz,
+  isInput,
+  makeCar,
+  paints,
+  unpackInput,
+  type Car,
+} from '../game/drive.ts'
 import { getTrack, isCircuit, type CircuitId } from '../game/tracks.ts'
 import { validLaps, validName, validPaint } from '../game/profile.ts'
 
@@ -169,7 +179,7 @@ export function raceRules(
   storage: Pick<GroupRules<RaceProtocol>, 'load' | 'save'>,
 ): GroupRules<RaceProtocol> {
   return {
-    namespace: 'chrisawad-strada-gt-race-1',
+    namespace: 'chrisawad-strada-gt-race-' + handling,
     maxPlayers: maxDrivers,
     maxViewers: 0,
     codeLength: 5,

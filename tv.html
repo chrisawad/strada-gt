@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <title>Strada GT · TV</title>
+    <link rel="icon" href="./icon.svg" />
+    <script type="module" src="./src/cast/browser.ts"></script>
+  </head>
+  <body>
+    <main id="screen"></main>
+    <section id="pair">
+      <div class="word">STRADA<span>GT</span></div>
+      <h1>Pair your TV</h1>
+      <p>On one phone, open Strada GT and choose Cast → Pair TV browser.</p>
+      <form>
+        <label for="code">TV code</label>
+        <div>
+          <input
+            id="code"
+            required
+            minlength="6"
+            maxlength="6"
+            inputmode="text"
+            spellcheck="false"
+            autocapitalize="characters"
+            autocomplete="off"
+            autofocus
+            placeholder="ABC123"
+          />
+          <button type="submit">Connect</button>
+        </div>
+      </form>
+      <p id="note" role="status"></p>
+      <a href="./">Open the game</a>
+    </section>
+    <nav>
+      <button id="full" hidden>Full screen</button>
+      <button id="end" hidden>Disconnect</button>
+    </nav>
+  </body>
+</html>

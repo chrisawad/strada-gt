@@ -21,6 +21,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { circuits, getTrack, type CircuitId } from '../game/tracks.ts'
+import { CastButton } from './Cast.tsx'
 import { gameURL, sendLink, useFullscreen, useInstall } from '../platform.ts'
 import type { Preferences } from './Dialogs.tsx'
 import { FastForward, Logo } from './Logo.tsx'
@@ -120,6 +121,7 @@ export function Home({
               </button>
             )
           )}
+          <CastButton compact />
           <button
             className="icon share"
             onClick={async () => {

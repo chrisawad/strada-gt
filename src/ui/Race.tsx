@@ -1,3 +1,4 @@
+import { CastButton } from './Cast.tsx'
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import {
   Camera,
@@ -25,7 +26,7 @@ import type { Sound } from '../game/sound.ts'
 import { getTrack, type Track } from '../game/tracks.ts'
 import { bestFor, setupKey, type Profile } from '../game/profile.ts'
 import type { Session } from '../online/session.ts'
-import { Controls, Modal, type Preferences } from './Dialogs.tsx'
+import { Controls, Modal, TiltOptions, type Preferences } from './Dialogs.tsx'
 import { Cover } from './Home.tsx'
 import { Photo } from './Photo.tsx'
 
@@ -120,9 +121,10 @@ function Dial({ r, p }: { r: Reading; p: Profile }) {
   )
 }
 
-function Pedals({ run, auto }: { run: Run | null; auto: boolean }) {
-  function pedal(button: Button, label: string, icon: React.ReactNode) {
+function Pedals({ run, auto, touch }: { run: Run | null; auto: boolean; touch: boolean }) {
+  function pedal(button: Button, label: string, icon: React.ReactNode, text?: string) {
     const press = (e: PointerEvent<HTMLButtonElement>) => {
+      if (e.button !== 0) return
       e.preventDefault()
       e.currentTarget.setPointerCapture(e.pointerId)
       run?.input.press(e.pointerId, button)
@@ -132,6 +134,7 @@ function Pedals({ run, auto }: { run: Run | null; auto: boolean }) {
       <button
         type="button"
         aria-label={label}
+        title={label}
         data-pedal={button}
         className={'pedal ' + button}
         onContextMenu={(e) => e.preventDefault()}
@@ -141,30 +144,80 @@ function Pedals({ run, auto }: { run: Run | null; auto: boolean }) {
         onPointerCancel={release}
         onPointerMove={(e) => {
           if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
-          const b = document.elementFromPoint(e.clientX, e.clientY)?.closest('button')?.dataset.pedal
-          if (b) run?.input.press(e.pointerId, b as Button)
+          const target = document
+            .elementFromPoint(e.clientX, e.clientY)
+            ?.closest<HTMLButtonElement>('[data-pedal]')
+          // Keep both thumbs independent. Crossing between neighboring buttons
+          // transfers this pointer only. Leaving the pad releases the control.
+          const within = target?.parentElement === e.currentTarget.parentElement
+          run?.input.press(e.pointerId, within ? (target!.dataset.pedal as Button) : null)
         }}
         onKeyDown={(e) => {
-          if (e.key === ' ' || e.key === 'Enter') run?.input.press(-1, button)
+          if (e.key === ' ' || e.key === 'Enter') {
+            e.preventDefault()
+            run?.input.press(-1, button)
+          }
         }}
         onKeyUp={() => run?.input.press(-1, null)}
         onBlur={() => run?.input.press(-1, null)}
       >
         {icon}
+        {text && <span>{text}</span>}
       </button>
     )
   }
   return (
-    <div className="pedals">
-      <div>
-        {pedal('left', 'Steer left', <ChevronLeft />)}
-        {pedal('right', 'Steer right', <ChevronRight />)}
+    <div className={'pedals' + (auto ? ' auto' : ' manual')}>
+      <div className="horn-pad">
+        {pedal(
+          'horn',
+          'Horn',
+          <svg viewBox="0 0 32 26" aria-hidden="true">
+            <path d="M4 12h6l11-6v13l-11-4H4zM10 12v3M21 4v17M26 10l3-2m-3 8 3 2m-3-5h4" />
+            <path d="M4 10.5a2.8 2.8 0 1 0 0 5.6M10 16c0 7 7 7 7 3" />
+          </svg>,
+          touch ? undefined : 'H',
+        )}
       </div>
-      <div>
-        {pedal('handbrake', 'Drift with handbrake', 'Drift')}
-        {pedal('brake', 'Brake', 'Brake')}
-        {!auto && pedal('gas', 'Gas to accelerate', 'Gas')}
-      </div>
+      {touch && (
+        <>
+          <div className="steering-pad">
+            {pedal('left', 'Steer left', <ChevronLeft />)}
+            {pedal('right', 'Steer right', <ChevronRight />)}
+          </div>
+          <div className="brake-pad">
+            {pedal(
+              'handbrake',
+              'Drift with handbrake',
+              <svg viewBox="0 0 32 30" aria-hidden="true">
+                <g transform="rotate(12 16 12)">
+                  <path d="M6 16V9l3-6h14l3 6v7H6Zm1-7h18M9 12h2m10 0h2M8 16v2m16-2v2" />
+                </g>
+                <path d="M8 18c-9 4 11 4-1 9m15-6c-8 4 9 4-2 7" />
+              </svg>,
+              'Drift',
+            )}
+            {pedal(
+              'brake',
+              'Brake',
+              <svg viewBox="0 0 32 30" aria-hidden="true">
+                <circle cx="16" cy="15" r="10" />
+                <path d="M6 5Q-2 15 6 25M26 5q8 10 0 20M16 10v6m0 4v.2" />
+              </svg>,
+              'Brake',
+            )}
+            {!auto &&
+              pedal(
+                'gas',
+                'Gas to accelerate',
+                <svg viewBox="0 0 32 30" aria-hidden="true">
+                  <path d="m6 23 10-10 10 10M6 14 16 4l10 10" />
+                </svg>,
+                'Gas',
+              )}
+          </div>
+        </>
+      )}
     </div>
   )
 }
@@ -279,7 +332,10 @@ export function Race({
   useEffect(() => {
     if (ref.current) {
       ref.current.settings = settings
-      if (session) ref.current.input.enabled = !menu
+      if (session) {
+        ref.current.input.enabled = !menu
+        if (menu) ref.current.input.clear()
+      }
     }
     audio.start(settings.sound)
   }, [settings, audio, menu, session])
@@ -295,6 +351,7 @@ export function Race({
   return (
     <main className={'race' + (settings.touch ? ' touch' : '') + (settings.reduced ? ' still' : '')}>
       <canvas ref={canvas} className="viewport" aria-label={'Racing on ' + track.info.name} role="img" />
+      {!trial && <div className="rear-mirror" role="img" aria-label="Rear-view mirror" />}
       {r && !loading && r.phase !== 'error' && !photo && (
         <>
           <h1 className="sr-only">
@@ -378,7 +435,7 @@ export function Race({
             </div>
             <MiniMap track={track} r={r} />
             <Dial r={r} p={settings} />
-            {settings.touch && <Pedals run={ref.current} auto={settings.throttle === 'Auto'} />}
+            <Pedals run={ref.current} auto={settings.throttle === 'Auto'} touch={settings.touch} />
             {!settings.touch && (idle || r.phase === 'countdown') && (
               <div className="key-help">
                 <span>
@@ -462,6 +519,10 @@ export function Race({
                   <CircleHelp /> Controls
                 </button>
               </div>
+              <CastButton />
+              {(settings.touch || settings.tilt || navigator.maxTouchPoints > 0) && (
+                <TiltOptions settings={settings} change={change} />
+              )}
               {session && session.view.seat === 0 && (
                 <button className="secondary" onClick={() => session.command('grid')}>
                   <Flag /> End race for everyone

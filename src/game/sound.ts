@@ -8,6 +8,7 @@ export class Sound {
   private master?: GainNode
   private motors: { osc: OscillatorNode; amp: GainNode }[] = []
   private bands: { filter: BiquadFilterNode; amp: GainNode }[] = []
+  private horn?: GainNode
   private lastHit = 0
   private shift = false
   private enabled = true
@@ -31,6 +32,22 @@ export class Sound {
       comp.threshold.value = -13
       comp.ratio.value = 5
       master.connect(comp).connect(ctx.destination)
+      // A pair of resonant diaphragms share an envelope. Keep them on the
+      // same master bus as the motor so mute, pause and detach also mute taps.
+      const horn = (this.horn = ctx.createGain())
+      horn.gain.value = 0
+      horn.connect(master)
+      const voice = ctx.createPeriodicWave(
+        new Float32Array(9),
+        new Float32Array([0, 0.95, 0.78, 0.48, 0.17, 0.28, 0.12, 0.11, 0.04]),
+      )
+      for (const hz of [410, 508]) {
+        const bell = ctx.createOscillator()
+        bell.frequency.value = hz
+        bell.setPeriodicWave(voice)
+        bell.connect(horn)
+        bell.start()
+      }
       const rand = random(8823)
       for (let i = 0; i < 3; i++) {
         const osc = ctx.createOscillator(),
@@ -76,12 +93,13 @@ export class Sound {
       /* Silent play stays available. */
     }
   }
-  tick(c: Car, throttle: number, other: Car[], running: boolean) {
+  tick(c: Car, throttle: number, other: Car[], running: boolean, horn = 0) {
     const ctx = this.audio
     if (!ctx || !this.enabled || !this.master) return
     const t = ctx.currentTime
     const set = (p: AudioParam, v: number, tau = 0.055) => p.setTargetAtTime(v, t, tau)
     set(this.master.gain, 0.42)
+    if (this.horn) set(this.horn.gain, clamp(horn) * 0.44, horn ? 0.009 : 0.04)
     const revs = running ? c.rpm : 1300 + throttle * 3450 + Math.sin(t * 9) * 127
     const load = c.shift > 0 ? 0.32 : 0.66 + 0.34 * throttle
     let closest: Car | undefined,
@@ -130,11 +148,15 @@ export class Sound {
     osc.stop(t + 0.49)
   }
   quiet() {
-    if (this.audio) this.master?.gain.setTargetAtTime(0, this.audio.currentTime, 0.026)
+    if (this.audio) {
+      this.master?.gain.setTargetAtTime(0, this.audio.currentTime, 0.026)
+      this.horn?.gain.setTargetAtTime(0, this.audio.currentTime, 0.012)
+    }
   }
   dispose() {
     if (this.audio) void this.audio.close().catch(() => {})
     this.audio = undefined
+    this.horn = this.master = undefined
     this.motors = []
     this.bands = []
   }

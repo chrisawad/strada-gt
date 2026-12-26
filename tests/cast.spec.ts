@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { namespace, publicCar, type Frame } from '../src/cast/protocol.ts'
 import { makeCar } from '../src/game/drive.ts'
+import { validFrame } from '../src/cast/protocol.ts'
 
 const sdk = `
 window.answers=[]
@@ -19,55 +20,183 @@ window.cast = {framework:{
   CastReceiverContext: { getInstance: () => ctx },
   system: { EventType:{ SENDER_DISCONNECTED:'leave' }, MessageType:{ JSON:'JSON' } }
 }}`
+// Only the Google SDK boundary is replaced. Both sides run the production
+// shared Cast library and the production game bundles in separate documents.
+const senderSDK = `
+let current = null, listener
+const session = {
+  getSessionId: () => 'test-device',
+  addMessageListener(_, cb) { listener = cb },
+  removeMessageListener() { listener = null },
+  async sendMessage(ns,msg) {
+    const reply = await window.forward(ns,msg)
+    if (reply) listener?.(ns,JSON.stringify(reply))
+  }
+}
+const context = {
+  setOptions(opts) { window.castOptions = opts },
+  addEventListener(_, cb) { window.castEvents = cb },
+  async requestSession() { current = session },
+  getCurrentSession() { return current },
+  endCurrentSession(stop) {
+    current = null
+    if (stop) window.displayOff()
+  }
+}
+window.chrome = window.chrome || {}
+window.chrome.cast = {
+  media: {}, AutoJoinPolicy:{ TAB_AND_ORIGIN_SCOPED:'tab', PAGE_SCOPED:'page' },
+  requestSessionById(id) {
+    if (id === session.getSessionId()) {
+      current=session
+      window.castEvents({ sessionState:'SESSION_STARTED' })
+    }
+  }
+}
+window.cast={ framework:{
+  CastContext:{ getInstance: () => context },
+  CastContextEventType:{ SESSION_STATE_CHANGED:'session' }
+}}
+window.__onGCastApiAvailable(true)`
 const frame = (n: number, revision: number): Frame => ({
-  type: 'raceView', revision, stage: 'running', mode: 'Multiplayer', time: 5, count: -1,
-  laps: 2, track: 'riviera', units: 'km/h',
-  cars: Array.from({length:n},(_,i) => publicCar({
-    ...makeCar(i,['Ari','Leo','Max','Eva','Lin','Jay'][i],i),
-    speed:40+i*5, s:125-i*9,
-  })),
+  type: 'raceView',
+  revision,
+  stage: 'running',
+  mode: 'Multiplayer',
+  time: 5,
+  count: -1,
+  laps: 2,
+  track: 'riviera',
+  units: 'km/h',
+  cars: Array.from({ length: n }, (_, i) =>
+    publicCar({
+      ...makeCar(i, ['Ari', 'Leo', 'Max', 'Eva', 'Lin', 'Jay'][i], i),
+      speed: 40 + i * 5,
+      s: 125 - i * 9,
+    }),
+  ),
 })
 async function send(page: Page, msg: unknown, id = 'a') {
-  await page.evaluate(([value,from]) => (window as any).feed(value,from), [msg,id])
+  await page.evaluate(([value, from]) => (window as any).feed(value, from), [msg, id])
 }
-for (const light of [false,true]) {
-  test('Cast TV pairs, splits, validates and clears the race in ' + (light?'light':'3D') + ' mode', async ({page}) => {
-    const errors: string[] = []
-    page.on('pageerror', e => errors.push(e.message))
-    page.on('response', res => { if (res.status() >= 400) errors.push(res.url()) })
-    await page.route('https://www.gstatic.com/cast/sdk/libs/caf_receiver/**', r =>
-      r.fulfill({ contentType:'application/javascript',body:sdk }))
-    if (light) await page.addInitScript(() => {
-      const original = HTMLCanvasElement.prototype.getContext
-      HTMLCanvasElement.prototype.getContext = function(this: HTMLCanvasElement, name: string, ...rest: unknown[]) {
-        return name==='webgl2' ? null : Reflect.apply(original,this,[name,...rest])
-      } as typeof original
-    })
-    await page.setViewportSize({width:1280,height:720})
-    await page.goto('./receiver.html')
-    expect(await page.evaluate(() => (window as any).channel)).toBe(namespace)
-    await send(page,frame(2,1))
-    await expect(page.locator('h1')).toContainText('Waiting')
-    await send(page,{type:'hello'})
-    await send(page,{type:'getDisplayStatus',requestId:42})
-    expect(await page.evaluate(() => (window as any).answers)).toEqual([{type:'displayStatus',requestId:42}])
-    await send(page,frame(2,2))
-    await expect(page.locator('#screen')).toHaveAttribute('data-view',light?'light':'3d')
-    await expect(page.locator('.driver b')).toHaveText(['Ari','Leo'])
-    await expect(page.locator('.speed')).toHaveText(['144 km/h','162 km/h'])
-    await send(page,frame(3,1))
-    await send(page,frame(3,3),'b')
-    await send(page,{...frame(3,3),code:'private'})
-    await expect(page.locator('.seat')).toHaveCount(2)
-    if(process.env.SAVE_CAST) await page.screenshot({path:'screenshots/tv-'+(light?'light':'3d')+'.jpg',quality:92})
-    await send(page,frame(6,4))
-    await expect(page.locator('.driver b')).toHaveText(['Ari','Leo','Max','Eva','Lin','Jay'])
-    await send(page,{...frame(6,5),stage:'results'})
-    await expect(page.locator('h1')).toHaveText('Race results')
-    await expect(page.locator('li')).toHaveCount(6)
-    await page.evaluate(() => (window as any).leave())
-    await expect(page.locator('h1')).toContainText('Waiting')
-    await expect(page.locator('li,canvas')).toHaveCount(0)
-    expect(errors).toEqual([])
+
+test('the game sends only display frames to Cast, resumes its own session and stops', async ({
+  page,
+  context,
+}) => {
+  const display = await context.newPage()
+  const errors: string[] = []
+  const frames: Frame[] = []
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  await display.route('https://www.gstatic.com/cast/sdk/libs/caf_receiver/**', (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: sdk }),
+  )
+  await display.goto('./receiver.html')
+  await page.addInitScript(() => {
+    if (!('PresentationRequest' in window))
+      Object.defineProperty(window, 'PresentationRequest', { value: class {} })
+    localStorage.setItem(
+      'strada-gt:v1:driver',
+      JSON.stringify({ name: 'Vera', quality: 'Low', sound: false, throttle: 'Auto' }),
+    )
   })
+  await page.exposeFunction('forward', async (ns: string, msg: Frame | { type: string }) => {
+    if (ns !== namespace) errors.push('wrong channel')
+    if (msg.type === 'raceView') {
+      if (validFrame(msg)) frames.push(msg)
+      else errors.push('unexpected fields')
+    }
+    return display.evaluate((value) => {
+      const tv = window as any
+      tv.feed(value)
+      return tv.answers.pop()
+    }, msg)
+  })
+  await page.exposeFunction('displayOff', () => display.evaluate(() => (window as any).leave()))
+  await page.route('https://www.gstatic.com/cv/js/sender/**', (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: senderSDK }),
+  )
+  await page.goto('./')
+  await click('Cast')
+  await expect(page.getByText('Loading Cast…')).toHaveCount(0)
+  if (await page.getByText(/Google Cast is unavailable/).count()) {
+    expect(process.env.VITE_CAST_APP_ID).toBeFalsy()
+    await expect(page.getByRole('button', { name: 'Pair TV browser' })).toBeVisible()
+    return
+  }
+  await click('Choose TV')
+  await click('Continue')
+  expect(await page.evaluate(() => (window as any).castOptions)).toMatchObject({
+    receiverApplicationId: process.env.VITE_CAST_APP_ID || expect.stringMatching(/^[a-f0-9]{8}$/i),
+    autoJoinPolicy: 'tab',
+  })
+  await expect(display.locator('h1')).toContainText('Riviera')
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Manage Cast' })).toBeVisible()
+  await click('Start race')
+  await expect(display.locator('.driver b')).toHaveText('Vera')
+  await expect.poll(() => frames.some((v) => v.stage === 'running' && v.cars[0].speed > 0)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(display.locator('.cue')).toHaveText('Paused')
+  await click('Manage Cast')
+  await click('Stop casting')
+  await expect(display.locator('h1')).toContainText('Waiting')
+  expect(errors).toEqual([])
+  expect(frames.every((v, i) => i === 0 || v.revision > frames[i - 1].revision)).toBeTruthy()
+  await display.close()
+})
+for (const light of [false, true]) {
+  test(
+    'Cast TV pairs, splits, validates and clears the race in ' + (light ? 'light' : '3D') + ' mode',
+    async ({ page }) => {
+      const errors: string[] = []
+      page.on('pageerror', (e) => errors.push(e.message))
+      page.on('response', (res) => {
+        if (res.status() >= 400) errors.push(res.url())
+      })
+      await page.route('https://www.gstatic.com/cast/sdk/libs/caf_receiver/**', (r) =>
+        r.fulfill({ contentType: 'application/javascript', body: sdk }),
+      )
+      if (light)
+        await page.addInitScript(() => {
+          const original = HTMLCanvasElement.prototype.getContext
+          HTMLCanvasElement.prototype.getContext = function (
+            this: HTMLCanvasElement,
+            name: string,
+            ...rest: unknown[]
+          ) {
+            return name === 'webgl2' ? null : Reflect.apply(original, this, [name, ...rest])
+          } as typeof original
+        })
+      await page.setViewportSize({ width: 1280, height: 720 })
+      await page.goto('./receiver.html')
+      expect(await page.evaluate(() => (window as any).channel)).toBe(namespace)
+      await send(page, frame(2, 1))
+      await expect(page.locator('h1')).toContainText('Waiting')
+      await send(page, { type: 'hello' })
+      await send(page, { type: 'getDisplayStatus', requestId: 42 })
+      expect(await page.evaluate(() => (window as any).answers)).toEqual([
+        { type: 'displayStatus', requestId: 42 },
+      ])
+      await send(page, frame(2, 2))
+      await expect(page.locator('#screen')).toHaveAttribute('data-view', light ? 'light' : '3d')
+      await expect(page.locator('.driver b')).toHaveText(['Ari', 'Leo'])
+      await expect(page.locator('.speed')).toHaveText(['144 km/h', '162 km/h'])
+      await send(page, frame(3, 1))
+      await send(page, frame(3, 3), 'b')
+      await send(page, { ...frame(3, 3), code: 'private' })
+      await expect(page.locator('.seat')).toHaveCount(2)
+      if (process.env.SAVE_CAST)
+        await page.screenshot({ path: 'screenshots/tv-' + (light ? 'light' : '3d') + '.jpg', quality: 92 })
+      await send(page, frame(6, 4))
+      await expect(page.locator('.driver b')).toHaveText(['Ari', 'Leo', 'Max', 'Eva', 'Lin', 'Jay'])
+      await send(page, { ...frame(6, 5), stage: 'results' })
+      await expect(page.locator('h1')).toHaveText('Race results')
+      await expect(page.locator('li')).toHaveCount(6)
+      await page.evaluate(() => (window as any).leave())
+      await expect(page.locator('h1')).toContainText('Waiting')
+      await expect(page.locator('li,canvas')).toHaveCount(0)
+      expect(errors).toEqual([])
+    },
+  )
 }

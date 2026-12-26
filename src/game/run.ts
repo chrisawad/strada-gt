@@ -1,3 +1,5 @@
+import { television } from '../cast/sender.ts'
+import { publicCar } from '../cast/protocol.ts'
 import { clamp } from './math.ts'
 import {
   cloneCar,
@@ -85,7 +87,7 @@ export class Run {
       this.player = makeCar(0, profile.name, profile.paint, true)
       this.ghost = getGhost(profile.track)
       if (this.ghost) {
-        this.ghostAt = replayClock(this.track, this.ghost.tape, this.ghost.assist)
+        this.ghostAt = replayClock(this.track, this.ghost.tape, this.ghost.assist, this.ghost.model)
         if (this.ghostAt) this.others = [makeCar(0, 'Best lap', profile.paint === 7 ? 2 : 7, true)]
         else this.ghost = null
       }
@@ -209,6 +211,25 @@ export class Run {
     const seat = this.session?.view.seat
     const race = this.session?.view.race
     const c = this.player
+    const cars = this.others.slice()
+    cars.splice(seat ?? 0, 0, c)
+    television.show({
+      mode: this.session ? 'Multiplayer' : this.settings.mode,
+      track: this.settings.track,
+      units: this.settings.units,
+      laps: this.laps,
+      stage:
+        this.phase === 'waiting'
+          ? 'loading'
+          : this.phase === 'error'
+            ? 'home'
+            : this.phase === 'finished' && !this.session
+              ? 'results'
+              : this.phase,
+      count: this.count,
+      time: this.session ? Math.max(0, this.clock) : c.finish || c.ticks * step,
+      cars: cars.map(publicCar),
+    })
     const labels =
       this.session && this.world
         ? this.others.flatMap((o) => {
@@ -291,13 +312,23 @@ export class Run {
       }
       const ghost = this.others[0]
       if (this.ghost && !ghost.finish && ghost.ticks < this.ghost.tape.length)
-        drive(ghost, unpackInput(this.ghost.tape[ghost.ticks]), this.track, 1, this.ghost.assist)
+        drive(
+          ghost,
+          unpackInput(this.ghost.tape[ghost.ticks]),
+          this.track,
+          1,
+          this.ghost.assist,
+          this.ghost.model,
+        )
     }
     if (online && (this.outbox.length >= packetSize || c.finish) && this.outbox.length) {
       online.transmit(this.outbox)
       this.outbox = []
     }
-    if (!c.finish) this.sound.tick(c, u.throttle, this.ghost ? [] : this.others, this.clock >= 0)
+    if (!c.finish && !document.hidden) {
+      const horn = u.horn ? 1 : (online?.hornVolume(c, this.track.length) ?? 0)
+      this.sound.tick(c, u.throttle, this.ghost ? [] : this.others, this.clock >= 0, horn)
+    }
     this.render(dt)
     if (c.finish && this.phase !== 'finished') {
       this.phase = 'finished'

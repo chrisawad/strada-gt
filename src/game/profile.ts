@@ -1,4 +1,13 @@
-import { difficulties, paints, views, type CameraMode, type Difficulty, type Car, isInput } from './drive.ts'
+import {
+  difficulties,
+  handling,
+  paints,
+  views,
+  type CameraMode,
+  type Difficulty,
+  type Car,
+  isInput,
+} from './drive.ts'
 import { isCircuit, type CircuitId } from './tracks.ts'
 import type { Quality } from '../render/world.ts'
 
@@ -10,6 +19,8 @@ export type Profile = {
   mode: 'Race' | 'Time trial'
   difficulty: Difficulty
   assist: boolean
+  tilt: boolean
+  sensitivity: 'Gentle' | 'Normal' | 'Quick'
   throttle: 'Auto' | 'Manual'
   camera: CameraMode
   quality: Quality
@@ -20,6 +31,7 @@ export type Profile = {
 }
 
 const prefix = 'strada-gt:v1:'
+export const roomKey = 'resume:' + handling
 export function read(key: string, tab = false) {
   try {
     const raw = (tab ? sessionStorage : localStorage).getItem(prefix + key)
@@ -64,6 +76,8 @@ export function loadProfile(): Profile {
     mode: p.mode === 'Time trial' ? 'Time trial' : 'Race',
     difficulty: difficulties.includes(p.difficulty) ? p.difficulty : 'Rookie',
     assist: toggle('assist', true),
+    tilt: toggle('tilt', false),
+    sensitivity: p.sensitivity === 'Gentle' || p.sensitivity === 'Quick' ? p.sensitivity : 'Normal',
     throttle: p.throttle === 'Manual' || p.throttle === 'Auto' ? p.throttle : touch ? 'Auto' : 'Manual',
     camera: views.includes(p.camera) ? p.camera : 'Chase',
     quality: p.quality === 'Low' || p.quality === 'High' ? p.quality : 'Auto',
@@ -93,10 +107,11 @@ export function getGhost(track: CircuitId) {
     !Array.isArray(r.tape) ||
     r.tape.length > 54000 ||
     !r.tape.every(isInput) ||
-    typeof r.assist !== 'boolean'
+    typeof r.assist !== 'boolean' ||
+    (r.model !== undefined && r.model !== handling)
   )
     return null
-  return { tape: r.tape as number[], assist: r.assist as boolean }
+  return { tape: r.tape as number[], assist: r.assist as boolean, model: Number(r.model ?? 1) }
 }
 export function saveResult(p: Profile, c: Car, place: number, tape: number[]) {
   const key = setupKey(p)
@@ -112,7 +127,7 @@ export function saveResult(p: Profile, c: Car, place: number, tape: number[]) {
   }
   const saved = write('best:' + key, data)
   if (saved && personalBest && p.mode === 'Time trial') {
-    if (tape.length > 54000 || !write('ghost:' + p.track, { tape, assist: p.assist }))
+    if (tape.length > 54000 || !write('ghost:' + p.track, { tape, assist: p.assist, model: handling }))
       write('ghost:' + p.track, null)
   }
   return { personalBest, saved, lap, old }
