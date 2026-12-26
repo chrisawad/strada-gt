@@ -1,0 +1,67 @@
+# Strada GT
+
+[Play Strada GT](https://chrisawad.github.io/strada-gt/) · [Verify and deploy](https://github.com/chrisawad/strada-gt/actions/workflows/pages.yml)
+
+Strada GT is a 3D arcade racing game for phones, tablets and computers. Three fictional circuits run along the Italian coast at sunset, through sandstone country in the American Southwest and over a Swiss mountain pass.
+
+[![Riviera Coast cover](public/art/cover.webp)](https://chrisawad.github.io/strada-gt/)
+
+## Start a race
+
+Select a circuit and press **Start race**. **Race setup** changes the number of laps, opponent difficulty, paint and game mode. **Settings** has the driving aids, controls, camera, speed units, sound and graphics quality. On touch screens the accelerator is on by default. The brake overrides it.
+
+- **Race** puts five computer drivers on the grid. Follow another car closely on a straight to gain speed in its slipstream. Brake before tight corners and stay off the dirt.
+- **Time trial** records a standing-start lap. Your fastest run comes back as a ghost. The split next to your best time compares the two cars at the same point on the circuit. A negative split means you're ahead.
+- **Multiplayer** lets one driver create a private race for up to six people including the host. Friends can scan the QR code, open a room link or type the five-character code. A public match pairs two drivers who chose the same circuit and lap count. The host starts once everyone is connected. In online races cars can pass through each other, so connection timing can't change the result of a collision.
+
+| Action | Keyboard | Touch | Standard gamepad |
+| --- | --- | --- | --- |
+| Steer | Left and right arrows or A and D | Steering arrows | Left stick or D-pad |
+| Accelerate | Up arrow or W | Gas or automatic | Right trigger or A |
+| Brake | Down arrow or S | Brake | Left trigger or B |
+| Handbrake | Space | Drift | X |
+| Change camera | C | Camera icon | Y |
+| Sound | M | Race menu | Race menu |
+| Pause solo or open online menu | Escape or P | Pause or menu icon | Start |
+
+Pause a solo race and choose **Photo mode** to orbit the car. Drag, use the arrow keys or tap the rotate buttons. Zoom with the wheel, plus and minus keys or the zoom buttons. The download button saves a PNG of the 3D scene without the dashboard.
+
+## Install and play offline
+
+Open **Settings → Install** or use your browser's install action. On iPhone or iPad, open the game in Safari and choose **Share → Add to Home Screen**. Keep the first visit online until the game has finished downloading. The service worker caches every circuit, texture, font and the 3D engine. You can race solo without a connection. A waiting update appears on the home screen and takes effect when selected. The game needs WebGL 2.
+
+## Multiplayer and storage
+
+The top-bar **Share** button sends the game link. **Share invite** inside a private room includes the room code. Anyone who has that code can try to join an open grid. Use a nickname. The game stores settings, personal records and the fastest time-trial recording locally. An open room can store seat and reconnection data in that tab's session storage. After a reload, choose **Multiplayer → Return to room** to try to resume.
+
+The game uses the [shared multiplayer package](https://github.com/chrisawad/Tic-Tac-Toe/tree/2bbcbc818d911da6bfd7590dccb96f2b6455c509/src/multiplayer) pinned to a commit. Signaling and a compatible relay help browsers establish WebRTC data channels. Direct connections can reveal network addresses to the other participants. GitHub Pages serves static files. There is no central race server or global score database.
+
+The host checks the sending seat, race, input range and time window, then replays the controls in the same fixed-step simulation. Keep the hosts and drivers connected and the game in the foreground. An online menu leaves the race clock running. Other drivers get up to 35 seconds to finish after the leader. A race ends after 15 minutes at the latest. Connectivity depends on the participating browsers, their networks and signaling or relay availability.
+
+## Development
+
+Use Node 24 and the pnpm version in [package.json](package.json).
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+React handles menus and the dashboard. The render loop uses Three.js and WebGL 2, sharing buffers for static terrain, instancing plants, baking shadows and drawing the moving car bodies, wheel rotation, suspension, tire marks and particles. The driving model runs at 60 fixed ticks per simulated second independently of React. It uses a banked 3D road coordinate system, lateral grip and steering assistance. Vehicle audio comes from Web Audio synthesis.
+
+```sh
+pnpm test
+pnpm build
+pnpm exec playwright install chromium --only-shell
+pnpm test:browser
+pnpm test:network
+pnpm preview
+```
+
+The production build includes a content-versioned service worker and third-party notices. The browser tests exercise the release at a project subpath. Network tests build an isolated client under `.qa/` and start a temporary loopback signaling server. They never advertise a test room to live players. Set `FINISH_RACE=1` to drive all the way to results. Set `USE_CHROME=1` for a locally installed Chrome. An optional `RACE_URL` targets an existing release and limits the network test to its own private room.
+
+## Deployment
+
+[GitHub Actions](.github/workflows/pages.yml) installs the locked dependencies, tests physics and networking, compiles the site, runs Chromium checks and deploys only `dist/` from `main`. Pull requests run verification without deploying. Configure GitHub Pages to use GitHub Actions. The optional repository variable `TURN_WORKER_URL` points to the shared public relay endpoint. Values prefixed with `VITE_` are part of the browser bundle and must be public. No relay credentials belong in the repository.
+
+[Artwork and asset inputs](ARTWORK.md) · [Third-party notices](https://chrisawad.github.io/strada-gt/third-party-notices.txt)

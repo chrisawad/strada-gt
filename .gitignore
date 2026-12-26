@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.pnpm-store/
+.qa/
+playwright-report/
+test-results/
+.vite/
+.env*
+!.env.example
+*.log
+.DS_Store
+screenshots/

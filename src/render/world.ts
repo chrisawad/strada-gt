@@ -1,0 +1,203 @@
+import * as THREE from 'three'
+import { loadArt } from './art.ts'
+import { setupLight, bakeShadows, backdrop } from './light.ts'
+import { landscape } from './terrain.ts'
+import { roadSurface } from './road.ts'
+import { fixtures } from './furniture.ts'
+import { carKit, vehicle } from './vehicle.ts'
+import { tireEffects } from './effects.ts'
+import type { Track } from '../game/tracks.ts'
+import type { CameraMode, Car } from '../game/drive.ts'
+import { clamp, damp, delta, TAU } from '../game/math.ts'
+
+export type PhotoView = { back: number; side: number; height: number; target: number; fov: number }
+export type World = Awaited<ReturnType<typeof createWorld>>
+export type Quality = 'Auto' | 'High' | 'Low'
+export async function createWorld(
+  canvas: HTMLCanvasElement,
+  track: Track,
+  quality: Quality,
+  signal: AbortSignal,
+) {
+  const art = await loadArt(track.info.id)
+  signal.throwIfAborted()
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: quality !== 'Low',
+    powerPreference: 'high-performance',
+    alpha: false,
+  })
+  const light = setupLight(track.info.id, art)
+  const camera = new THREE.PerspectiveCamera(57, 1, 0.12, 1700)
+  const scene = new THREE.Scene()
+  const compact =
+    quality === 'Low' ||
+    (quality === 'Auto' && (window.innerWidth < 850 || navigator.hardwareConcurrency <= 4))
+  const b = track.bounds
+  const center = new THREE.Vector3((b.east + b.west) * 0.5, 12, (b.north + b.south) * 0.5)
+  scene.add(landscape(track, art, light, compact), fixtures(track, light))
+  const shadow = bakeShadows(renderer, scene, light, center, compact)
+  scene.add(backdrop(light), roadSurface(track, art, light))
+  const closeKit = carKit(true),
+    farKit = carKit(false)
+  const player = vehicle(light, closeKit)
+  const effects = tireEffects(track, compact)
+  scene.add(player.group, effects.group)
+  const others: ReturnType<typeof vehicle>[] = []
+  const target = new THREE.Vector3()
+  let width = 0,
+    height = 0,
+    aspect = 1
+  let scale = 1,
+    prevScale = 0,
+    frames = 0,
+    total = 0
+  function resize() {
+    const w = canvas.clientWidth || innerWidth,
+      h = canvas.clientHeight || innerHeight
+    if (w === width && h === height && prevScale === scale) return
+    width = w
+    height = h
+    prevScale = scale
+    const limit = quality === 'High' ? 3800000 : quality === 'Low' ? 600000 : 1550000
+    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(limit / (w * h))) * scale
+    renderer.setSize(Math.round(w * ratio), Math.round(h * ratio), false)
+    camera.aspect = aspect = w / h
+  }
+  function adapt(dt: number) {
+    if (quality !== 'Auto' || dt <= 0 || dt > 0.45) return
+    total += dt
+    if (++frames >= 36) {
+      if (total > 1.11) scale = Math.max(0.57, scale - 0.13)
+      else if (total < 0.66) scale = Math.min(1, scale + 0.04)
+      frames = total = 0
+    }
+  }
+  let bearing = 0,
+    smoothedX = 0,
+    roll = 0
+  let started = false
+  const local = new THREE.Vector3()
+  function draw(
+    c: Car,
+    rivals: Car[],
+    view: CameraMode,
+    dt: number,
+    countdown: number,
+    reduced: boolean,
+    noContact = false,
+    photo?: PhotoView,
+  ) {
+    resize()
+    if (countdown < 0) adapt(dt)
+    light.clock.value += dt
+    light.speed.value = c.speed
+    light.signal.value = countdown
+    const f = track.sample(c.s, c.x)
+    player.set(c, track)
+    if (!photo) effects.update(c, dt, reduced)
+    light.shadowCount.value = 0
+    const cast = (model: typeof player) => {
+      const { position: p, rotation: r } = model.group
+      const shadow = light.silhouettes.value[light.shadowCount.value++]
+      shadow.set(p.x, p.z, Math.cos(r.y), -Math.sin(r.y))
+    }
+    cast(player)
+    const portrait = clamp((1.25 - aspect) / 0.75)
+    const hood = view === 'Hood' && !photo
+    player.group.visible = true
+    const near = view === 'Close'
+    const force = reduced ? 0 : 1
+    const fast = clamp((c.speed - 12) / 65)
+    const angle = f.heading + (c.yaw + c.slip * 0.42) * (hood ? 0.57 : 0.26)
+    if (!started || Math.abs(smoothedX - c.x) > 4.5) {
+      bearing = angle
+      smoothedX = c.x
+      started = true
+    }
+    bearing += delta(angle - bearing, TAU) * (1 - Math.exp(-dt * 10))
+    smoothedX = damp(smoothedX, c.x, 9, dt)
+    const pitch = Math.atan(f.slope)
+    const back = photo?.back ?? (hood ? -1.015 : (near ? 5.38 : 6.81) + portrait * 1.21 + fast * 0.53 * force)
+    const height = photo?.height ?? (hood ? 1.12 : (near ? 1.77 : 2.49) + portrait * 1.03 + fast * 0.17)
+    const side = photo?.side ?? (hood ? 0 : (smoothedX - c.x) * 0.34)
+    const cam = photo ? f.heading : hood ? f.heading + c.yaw + c.slip : bearing
+    const crash = force * c.hit
+    camera.position.set(
+      f.x - Math.sin(cam) * back + Math.cos(cam) * side + crash * 0.075 * Math.cos(c.ticks * 2.3),
+      f.y + height - back * Math.sin(pitch) + crash * 0.049 * Math.cos(c.ticks * 3.8),
+      f.z + Math.cos(cam) * back + Math.sin(cam) * side,
+    )
+    roll = damp(roll, f.bank * 0.49 + c.roll * 0.025 * force, 7, dt)
+    const look = track.sample(c.s + (hood ? 24 : 13), c.x)
+    const lead = delta(look.heading - f.heading, TAU)
+    const direction = f.heading + (c.yaw + c.slip * 0.25) * (hood ? 0.71 : 0.29) + lead * (hood ? 0.52 : 0.27)
+    const dist = hood ? 24 : 12
+    if (photo) {
+      target.set(f.x, f.y + photo.target, f.z)
+    } else {
+      target.set(
+        f.x + Math.sin(direction) * dist,
+        f.y +
+          dist * Math.sin(pitch) +
+          (look.slope - f.slope) * 3 -
+          (hood ? 0.78 : near ? 0.31 : 1.01) -
+          portrait * 1.03,
+        f.z - Math.cos(direction) * dist,
+      )
+    }
+    camera.up.set(0, 1, 0)
+    camera.lookAt(target)
+    if (!photo) camera.rotateZ(roll)
+    camera.fov = photo?.fov ?? (hood ? 69 : near ? 53 : 56) + portrait * 19 + fast * 6 * force
+    camera.updateProjectionMatrix()
+    for (let i = 0; i < Math.max(rivals.length, others.length); i++) {
+      if (i === others.length) {
+        const model = vehicle(light, farKit)
+        scene.add(model.group)
+        others.push(model)
+      }
+      const rival = rivals[i],
+        model = others[i]
+      if (!rival) {
+        model.group.visible = false
+        continue
+      }
+      const gap = delta(rival.s - c.s, track.length)
+      const lateral = Math.abs(rival.x - c.x)
+      const separation = Math.hypot(gap * 0.51, lateral)
+      const opacity = noContact ? clamp((separation - 1.15) / 1.17) : 1
+      model.group.visible = gap > -6 && gap < 355 && opacity > 0.01 && (!rival.finish || gap > 6)
+      if (model.group.visible) {
+        model.set(rival, track, opacity)
+        if (gap < 84 && opacity > 0.65) cast(model)
+      }
+    }
+    renderer.render(scene, camera)
+  }
+  const project = (car: Car) => {
+    const p = track.sample(car.s, car.x)
+    local.set(p.x, p.y + 1.73, p.z).project(camera)
+    return { x: (local.x + 1) * 50, y: (1 - local.y) * 50, visible: local.z > 0 && local.z < 1 }
+  }
+  function dispose() {
+    const resources = new Set<{ dispose(): void }>([shadow])
+    for (const map of Object.values(art)) if (map) resources.add(map)
+    for (const kit of [closeKit, farKit]) for (const item of Object.values(kit)) resources.add(item)
+    scene.traverse((item) => {
+      if (item instanceof THREE.Mesh || item instanceof THREE.Sprite) {
+        resources.add(item.geometry)
+        const m = item.material
+        resources.add(m)
+        if (m instanceof THREE.ShaderMaterial)
+          for (const uniform of Object.values(m.uniforms)) {
+            if (uniform.value instanceof THREE.Texture) resources.add(uniform.value)
+          }
+      }
+    })
+    for (const item of resources) item.dispose()
+    renderer.dispose()
+    renderer.forceContextLoss()
+  }
+  return { draw, project, dispose, info: renderer.info }
+}

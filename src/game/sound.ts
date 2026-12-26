@@ -1,0 +1,141 @@
+import { clamp, random } from './math.ts'
+import type { Car } from './drive.ts'
+
+// Vehicle effects only. A periodic combustion pulse follows the actual crank
+// rate, with filtered intake noise, tyre hiss and a separate exhaust voice.
+export class Sound {
+  private audio?: AudioContext
+  private master?: GainNode
+  private motors: { osc: OscillatorNode; amp: GainNode }[] = []
+  private bands: { filter: BiquadFilterNode; amp: GainNode }[] = []
+  private lastHit = 0
+  private shift = false
+  private enabled = true
+  start(enabled: boolean) {
+    this.enabled = enabled
+    if (!enabled) {
+      this.quiet()
+      return
+    }
+    if (this.audio) {
+      void this.audio.resume().catch(() => {})
+      return
+    }
+    try {
+      const ctx = new AudioContext()
+      this.audio = ctx
+      const master = ctx.createGain()
+      this.master = master
+      master.gain.value = 0
+      const comp = ctx.createDynamicsCompressor()
+      comp.threshold.value = -13
+      comp.ratio.value = 5
+      master.connect(comp).connect(ctx.destination)
+      const rand = random(8823)
+      for (let i = 0; i < 3; i++) {
+        const osc = ctx.createOscillator(),
+          amp = ctx.createGain()
+        const real = new Float32Array(41),
+          imag = new Float32Array(41)
+        for (let k = 1; k < 41; k++) {
+          const weight = (k === 4 || k === 8 ? 1 : k % 2 === 0 ? 0.34 : 0.15) * Math.pow(0.923, k)
+          const phase = rand() * Math.PI * 2
+          real[k] = Math.cos(phase) * weight
+          imag[k] = Math.sin(phase) * weight
+        }
+        osc.setPeriodicWave(ctx.createPeriodicWave(real, imag))
+        amp.gain.value = 0
+        osc.connect(amp).connect(master)
+        osc.start()
+        this.motors.push({ osc, amp })
+      }
+      const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+      const data = noise.getChannelData(0)
+      for (let i = 0; i < data.length; i++) data[i] = rand() * 2 - 1
+      for (const [freq, q] of [
+        [390, 0.63],
+        [1430, 12],
+        [115, 0.87],
+        [320, 0.86],
+        [2450, 1.5],
+      ]) {
+        const source = ctx.createBufferSource()
+        source.buffer = noise
+        source.loop = true
+        const filter = ctx.createBiquadFilter()
+        filter.type = 'bandpass'
+        filter.frequency.value = freq
+        filter.Q.value = q
+        const amp = ctx.createGain()
+        amp.gain.value = 0
+        source.connect(filter).connect(amp).connect(master)
+        source.start(0, rand())
+        this.bands.push({ amp, filter })
+      }
+    } catch {
+      /* Silent play stays available. */
+    }
+  }
+  tick(c: Car, throttle: number, other: Car[], running: boolean) {
+    const ctx = this.audio
+    if (!ctx || !this.enabled || !this.master) return
+    const t = ctx.currentTime
+    const set = (p: AudioParam, v: number, tau = 0.055) => p.setTargetAtTime(v, t, tau)
+    set(this.master.gain, 0.42)
+    const revs = running ? c.rpm : 1300 + throttle * 3450 + Math.sin(t * 9) * 127
+    const load = c.shift > 0 ? 0.32 : 0.66 + 0.34 * throttle
+    let closest: Car | undefined,
+      d = 65
+    for (const car of other) {
+      const distance = Math.hypot(c.s - car.s, c.x - car.x)
+      if (distance < d && !car.finish) {
+        closest = car
+        d = distance
+      }
+    }
+    this.motors.forEach(({ osc, amp }, i) => {
+      const base = i === 2 && closest ? closest.rpm : revs
+      set(osc.frequency, (base / 120) * [1, 1.994, 1.37][i], 0.028)
+      set(amp.gain, i === 2 ? 0.32 * clamp(1 - d / 56) ** 2 : load * (i === 1 ? 0.31 : 0.62))
+    })
+    const [wind, skid, bump, intake, road] = this.bands
+    set(wind.amp.gain, (c.speed / 72) ** 2 * 0.42)
+    set(wind.filter.frequency, 220 + 5.3 * c.speed)
+    set(skid.amp.gain, c.skid * 0.84, 0.035)
+    set(skid.filter.frequency, 1010 + Math.abs(c.steer) * 325 + Math.sin(t * 46) * 55)
+    set(intake.amp.gain, throttle * 0.22)
+    set(intake.filter.frequency, 130 + revs * 0.127)
+    set(road.amp.gain, (c.speed / 72) * 0.104)
+    if (c.hit > this.lastHit + 0.14 || (c.shift > 0 && !this.shift)) {
+      bump.amp.gain.cancelScheduledValues(t)
+      bump.amp.gain.setValueAtTime(c.hit > 0.08 ? c.hit * 2.9 : 0.37, t)
+      bump.amp.gain.exponentialRampToValueAtTime(0.001, t + 0.32)
+    }
+    this.lastHit = c.hit
+    this.shift = c.shift > 0
+  }
+  beep(high: boolean) {
+    const ctx = this.audio
+    if (!ctx || !this.master || !this.enabled) return
+    const t = ctx.currentTime,
+      osc = ctx.createOscillator(),
+      gain = ctx.createGain()
+    osc.type = 'sine'
+    osc.frequency.value = high ? 1040 : 520
+    gain.gain.setValueAtTime(0.0001, t)
+    gain.gain.linearRampToValueAtTime(0.38, t + 0.013)
+    gain.gain.exponentialRampToValueAtTime(0.001, t + (high ? 0.45 : 0.21))
+    osc.connect(gain).connect(this.master)
+    osc.start(t)
+    osc.stop(t + 0.49)
+  }
+  quiet() {
+    if (this.audio) this.master?.gain.setTargetAtTime(0, this.audio.currentTime, 0.026)
+  }
+  dispose() {
+    if (this.audio) void this.audio.close().catch(() => {})
+    this.audio = undefined
+    this.motors = []
+    this.bands = []
+  }
+}

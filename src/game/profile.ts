@@ -1,0 +1,119 @@
+import { difficulties, paints, views, type CameraMode, type Difficulty, type Car, isInput } from './drive.ts'
+import { isCircuit, type CircuitId } from './tracks.ts'
+import type { Quality } from '../render/world.ts'
+
+export type Profile = {
+  name: string
+  paint: number
+  track: CircuitId
+  laps: number
+  mode: 'Race' | 'Time trial'
+  difficulty: Difficulty
+  assist: boolean
+  throttle: 'Auto' | 'Manual'
+  camera: CameraMode
+  quality: Quality
+  sound: boolean
+  units: 'km/h' | 'mph'
+  reduced: boolean
+  touch: boolean
+}
+
+const prefix = 'strada-gt:v1:'
+export function read(key: string, tab = false) {
+  try {
+    const raw = (tab ? sessionStorage : localStorage).getItem(prefix + key)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+export function write(key: string, value: unknown, tab = false) {
+  try {
+    const storage = tab ? sessionStorage : localStorage
+    if (value === null) storage.removeItem(prefix + key)
+    else storage.setItem(prefix + key, JSON.stringify(value))
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function validName(s: unknown): s is string {
+  return (
+    typeof s === 'string' &&
+    s.length <= 16 &&
+    s.trim().length > 0 &&
+    !/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/u.test(s)
+  )
+}
+export function validPaint(n: unknown): n is number {
+  return Number.isInteger(n) && typeof n === 'number' && n >= 0 && n < paints.length
+}
+export const validLaps = (n: unknown): n is number => n === 1 || n === 2 || n === 3
+
+export function loadProfile(): Profile {
+  const p = read('driver') || {}
+  const toggle = (key: string, def: boolean) => (typeof p[key] === 'boolean' ? (p[key] as boolean) : def)
+  const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
+  return {
+    name: validName(p.name) ? p.name : 'Driver',
+    paint: validPaint(p.paint) ? p.paint : 0,
+    track: isCircuit(p.track) ? p.track : 'riviera',
+    laps: validLaps(p.laps) ? p.laps : 2,
+    mode: p.mode === 'Time trial' ? 'Time trial' : 'Race',
+    difficulty: difficulties.includes(p.difficulty) ? p.difficulty : 'Rookie',
+    assist: toggle('assist', true),
+    throttle: p.throttle === 'Manual' || p.throttle === 'Auto' ? p.throttle : touch ? 'Auto' : 'Manual',
+    camera: views.includes(p.camera) ? p.camera : 'Chase',
+    quality: p.quality === 'Low' || p.quality === 'High' ? p.quality : 'Auto',
+    sound: toggle('sound', true),
+    units: p.units === 'mph' ? 'mph' : 'km/h',
+    reduced: toggle('reduced', matchMedia('(prefers-reduced-motion: reduce)').matches),
+    touch: toggle('touch', touch),
+  }
+}
+
+export function setupKey(profile: Profile) {
+  return [
+    profile.track,
+    profile.mode,
+    profile.mode === 'Time trial' ? 'solo' : profile.difficulty + '-' + profile.laps,
+  ].join('-')
+}
+export type RaceRecord = { time: number; lap: number; wins: number; races: number; place: number }
+export function bestFor(key: string): RaceRecord | null {
+  const b = read('best:' + key)
+  return b && [b.time, b.lap, b.wins, b.races, b.place].every((v) => Number.isFinite(v) && v >= 0) ? b : null
+}
+export function getGhost(track: CircuitId) {
+  const r = read('ghost:' + track)
+  if (
+    !r ||
+    !Array.isArray(r.tape) ||
+    r.tape.length > 54000 ||
+    !r.tape.every(isInput) ||
+    typeof r.assist !== 'boolean'
+  )
+    return null
+  return { tape: r.tape as number[], assist: r.assist as boolean }
+}
+export function saveResult(p: Profile, c: Car, place: number, tape: number[]) {
+  const key = setupKey(p)
+  const old = bestFor(key)
+  const lap = Math.min(...c.laps.map((v, i) => v - (c.laps[i - 1] || 0)))
+  const personalBest = !old || c.finish < old.time
+  const data: RaceRecord = {
+    time: personalBest ? c.finish : old.time,
+    lap: Math.min(lap, old?.lap ?? Infinity),
+    wins: (old?.wins || 0) + (place === 1 ? 1 : 0),
+    races: (old?.races || 0) + 1,
+    place: Math.min(old?.place ?? Infinity, place),
+  }
+  const saved = write('best:' + key, data)
+  if (saved && personalBest && p.mode === 'Time trial') {
+    if (tape.length > 54000 || !write('ghost:' + p.track, { tape, assist: p.assist }))
+      write('ghost:' + p.track, null)
+  }
+  return { personalBest, saved, lap, old }
+}

@@ -1,0 +1,427 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import {
+  ArrowLeftRight,
+  Camera,
+  Check,
+  Download,
+  Flag,
+  Gamepad2,
+  Gauge,
+  Monitor,
+  RotateCcw,
+  Settings2,
+  SlidersHorizontal,
+  Timer,
+  Trophy,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react'
+import { difficulties, paintNames, paints, views } from '../game/drive.ts'
+import { bestFor, setupKey, validName, type Profile } from '../game/profile.ts'
+import { circuits } from '../game/tracks.ts'
+import { formatClock, ordinal } from '../game/math.ts'
+import { useFullscreen, useInstall } from '../platform.ts'
+
+export type Change = (patch: Partial<Profile>) => void
+export type Preferences = { settings: Profile; change: Change }
+export function Modal({
+  children,
+  title,
+  close,
+  icon,
+  wide = false,
+  lock = false,
+}: {
+  children: ReactNode
+  title: string
+  close: () => void
+  icon?: ReactNode
+  wide?: boolean
+  lock?: boolean
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  useEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => {
+      dialog.close()
+    }
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={id}
+      className={wide ? 'wide' : ''}
+      {...{ closedby: lock ? 'closerequest' : 'any' }}
+      onClose={(e) => {
+        if (!e.currentTarget.open) close()
+      }}
+    >
+      <div className="panel-top">
+        <h1 id={id}>
+          {icon}
+          {title}
+        </h1>
+        <button className="icon clear" type="button" onClick={close} aria-label="Close">
+          <X />
+        </button>
+      </div>
+      <div className="panel-body">{children}</div>
+    </dialog>
+  )
+}
+
+export function Choice<T extends string | number>({
+  title,
+  items,
+  value,
+  onChange,
+  icon,
+}: {
+  title: string
+  items: readonly T[]
+  value: T
+  onChange: (v: T) => void
+  icon?: ReactNode
+}) {
+  return (
+    <fieldset className="choice">
+      <legend>
+        {icon}
+        {title}
+      </legend>
+      <div className="segments">
+        {items.map((v) => (
+          <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)}>
+            {v}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+function Switch({
+  title,
+  active,
+  toggle,
+  small,
+}: {
+  title: string
+  active: boolean
+  toggle: () => void
+  small?: string
+}) {
+  return (
+    <button type="button" className="toggle" role="switch" aria-checked={active} onClick={toggle}>
+      <span>
+        {title}
+        {small && <small>{small}</small>}
+      </span>
+      <i aria-hidden="true" />
+    </button>
+  )
+}
+
+export function Paints({ settings, change }: Preferences) {
+  return (
+    <fieldset className="paint-options">
+      <legend>
+        Car color <span>{paintNames[settings.paint]}</span>
+      </legend>
+      <div>
+        {paints.map((hex, paint) => (
+          <button
+            type="button"
+            className="swatch"
+            key={hex}
+            aria-label={paintNames[paint]}
+            aria-pressed={settings.paint === paint}
+            onClick={() => change({ paint })}
+          >
+            <span style={{ backgroundColor: hex }}>
+              {settings.paint === paint && <Check size={18} strokeWidth={3.3} />}
+            </span>
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+export function DriverName({ settings, change }: Preferences) {
+  const [value, set] = useState(settings.name)
+  const id = useId()
+  return (
+    <div className="driver-field">
+      <label htmlFor={id}>Driver name</label>
+      <input
+        id={id}
+        value={value}
+        autoComplete="nickname"
+        maxLength={16}
+        spellCheck={false}
+        onFocus={(e) => {
+          if (value === 'Driver') e.target.select()
+        }}
+        onChange={(e) => {
+          const next = e.currentTarget.value
+          set(next)
+          if (validName(next)) change({ name: next.trim() })
+        }}
+        onBlur={() => {
+          set(settings.name)
+        }}
+      />
+    </div>
+  )
+}
+
+export function Setup({ settings: p, change, close }: Preferences & { close: () => void }) {
+  return (
+    <Modal title="Race setup" icon={<SlidersHorizontal />} close={close}>
+      <Choice
+        title="Mode"
+        icon={<Flag />}
+        items={['Race', 'Time trial'] as const}
+        value={p.mode}
+        onChange={(mode) => change({ mode })}
+      />
+      {p.mode === 'Race' ? (
+        <>
+          <Choice
+            title="Laps"
+            icon={<RotateCcw />}
+            items={[1, 2, 3]}
+            value={p.laps}
+            onChange={(laps) => change({ laps })}
+          />
+          <Choice
+            title="Rivals"
+            icon={<Gauge />}
+            items={difficulties}
+            value={p.difficulty}
+            onChange={(difficulty) => change({ difficulty })}
+          />
+        </>
+      ) : (
+        <p className="hint">
+          One lap from a standing start. Set a time, then race the ghost of your fastest run.
+        </p>
+      )}
+      <Paints settings={p} change={change} />
+      <button className="primary flat" onClick={close}>
+        Done <Check />
+      </button>
+    </Modal>
+  )
+}
+
+export function Controls({ p }: { p: Profile }) {
+  return (
+    <div className="controls-list">
+      <p className="hint">
+        Brake before a tight turn, then accelerate out. Stay close behind a rival in solo races to pick up
+        speed in their slipstream.
+      </p>
+      <dl>
+        {[
+          ['Steer', '← →', 'A D'],
+          ['Accelerate', '↑', 'W'],
+          ['Brake', '↓', 'S'],
+          ['Handbrake', 'Space'],
+          ['Camera', 'C'],
+          ['Sound', 'M'],
+          ['Pause / menu', 'Esc', 'P'],
+        ].map(([title, ...keys]) => (
+          <div key={title}>
+            <dt>{title}</dt>
+            <dd>
+              {keys.map((k) => (
+                <kbd key={k}>{k}</kbd>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="hint">
+        <strong>Touch</strong> · Hold the steering arrows and pedals.{' '}
+        {p.throttle === 'Auto'
+          ? 'Auto acceleration stays on until you brake.'
+          : 'Hold the yellow pedal to accelerate.'}
+      </p>
+      <p className="hint">
+        <strong>Gamepad</strong> · Use the left stick, right trigger for gas, left trigger to brake, X for the
+        handbrake and Y for the camera.
+      </p>
+    </div>
+  )
+}
+
+export function Install({ close }: { close: () => void }) {
+  const ios =
+    /iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  return (
+    <Modal title="Install Strada GT" icon={<Download />} close={close}>
+      <p>Install the game to launch from your home screen and race offline after the first download.</p>
+      {ios ? (
+        <p>
+          In Safari, open the browser’s Share menu, choose <b>Add to Home Screen</b>, then tap <b>Add</b>.
+        </p>
+      ) : (
+        <p>
+          Open the browser menu and choose <b>Install Strada GT</b> or <b>Add to Home screen</b>. If neither
+          appears, open the game in Chrome or Edge.
+        </p>
+      )}
+      <p className="hint">You need an internet connection to race friends.</p>
+      <button className="primary flat" onClick={close}>
+        Got it
+      </button>
+    </Modal>
+  )
+}
+
+export function Settings({
+  settings: p,
+  change,
+  close,
+  install,
+  controls,
+}: Preferences & { close: () => void; install: () => void; controls: () => void }) {
+  const status = useInstall()
+  const screen = useFullscreen()
+  const [blocked, warn] = useState(false)
+  return (
+    <Modal title="Settings" icon={<Settings2 />} close={close}>
+      <div className="tools">
+        <button className="secondary" onClick={controls}>
+          <Gamepad2 /> Controls
+        </button>
+        {!status.installed && (
+          <button
+            className="secondary"
+            onClick={async () => {
+              if (!(await status.request())) install()
+            }}
+          >
+            <Download /> Install
+          </button>
+        )}
+        <button
+          className="icon"
+          aria-label={p.sound ? 'Mute sound' : 'Enable sound'}
+          onClick={() => change({ sound: !p.sound })}
+        >
+          {p.sound ? <Volume2 /> : <VolumeX />}
+        </button>
+      </div>
+      <DriverName settings={p} change={change} />
+      {screen.supported && (
+        <button className="secondary" onClick={() => void screen.toggle().catch(() => warn(true))}>
+          {screen.full ? 'Exit fullscreen' : 'Enter fullscreen'}
+        </button>
+      )}
+      {blocked && <p className="hint">This browser requires fullscreen from its own menu.</p>}
+      <Choice
+        title="Acceleration"
+        icon={<Gauge />}
+        items={['Manual', 'Auto'] as const}
+        value={p.throttle}
+        onChange={(throttle) => change({ throttle })}
+      />
+      <Choice
+        title="Speed"
+        icon={<ArrowLeftRight />}
+        items={['km/h', 'mph'] as const}
+        value={p.units}
+        onChange={(units) => change({ units })}
+      />
+      <Choice
+        title="Camera"
+        icon={<Camera />}
+        items={views}
+        value={p.camera}
+        onChange={(camera) => change({ camera })}
+      />
+      <Choice
+        title="Graphics"
+        icon={<Monitor />}
+        items={['Auto', 'High', 'Low'] as const}
+        value={p.quality}
+        onChange={(quality) => change({ quality })}
+      />
+      <div className="switches">
+        <Switch
+          title="Steering assist"
+          small="Helps keep the car in line through turns."
+          active={p.assist}
+          toggle={() => change({ assist: !p.assist })}
+        />
+        <Switch title="Touch controls" active={p.touch} toggle={() => change({ touch: !p.touch })} />
+        <Switch
+          title="Reduce motion"
+          small="Disables camera shake and speed zoom."
+          active={p.reduced}
+          toggle={() => change({ reduced: !p.reduced })}
+        />
+      </div>
+      <button className="primary flat" onClick={close}>
+        Done <Check />
+      </button>
+    </Modal>
+  )
+}
+
+export function Records({ settings: p, close }: { settings: Profile; close: () => void }) {
+  const [mode, set] = useState(p.mode)
+  const [laps, setLaps] = useState(p.laps)
+  const [difficulty, setDifficulty] = useState(p.difficulty)
+  return (
+    <Modal title="Personal records" icon={<Trophy />} close={close}>
+      <Choice
+        title="Mode"
+        icon={<Timer />}
+        items={['Race', 'Time trial'] as const}
+        value={mode}
+        onChange={set}
+      />
+      {mode === 'Race' && (
+        <>
+          <Choice title="Laps" items={[1, 2, 3]} value={laps} onChange={setLaps} />
+          <Choice title="Rivals" items={difficulties} value={difficulty} onChange={setDifficulty} />
+        </>
+      )}
+      <ul className="records">
+        {circuits.map((c) => {
+          const best = bestFor(setupKey({ ...p, mode, laps, difficulty, track: c.id }))
+          return (
+            <li key={c.id}>
+              <img
+                width={90}
+                height={48}
+                src={import.meta.env.BASE_URL + 'art/' + c.id + '-card.webp'}
+                alt=""
+              />
+              <span>
+                {c.name}
+                {best && (
+                  <small>
+                    {mode === 'Race'
+                      ? ordinal(best.place) + ' best · ' + best.wins + ' wins'
+                      : best.races + ' attempts'}
+                  </small>
+                )}
+              </span>
+              <b>{best ? formatClock(best.time) : '–:––.–––'}</b>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="hint">Your best times are saved on this device. Finish a race to set a record.</p>
+    </Modal>
+  )
+}

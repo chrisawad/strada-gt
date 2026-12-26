@@ -1,0 +1,324 @@
+import { clamp } from './math.ts'
+import {
+  cloneCar,
+  drive,
+  grid,
+  hz,
+  makeCar,
+  neutral,
+  packInput,
+  rankCars,
+  replayClock,
+  step,
+  stepPack,
+  unpackInput,
+  type Car,
+} from './drive.ts'
+import { getTrack, type Track } from './tracks.ts'
+import { getGhost, saveResult, type Profile } from './profile.ts'
+import { Input } from './input.ts'
+import type { Sound } from './sound.ts'
+import type { PhotoView, World } from '../render/world.ts'
+import type { Session } from '../online/session.ts'
+import { packetSize } from '../online/rules.ts'
+
+export type Phase = 'loading' | 'waiting' | 'countdown' | 'running' | 'finished' | 'paused' | 'error'
+export type Reading = {
+  phase: Phase
+  time: number
+  count: number
+  place: number
+  car: Car
+  rivals: Car[]
+  split?: number
+  remain: number
+  labels: { name: string; x: number; y: number }[]
+  record?: ReturnType<typeof saveResult>
+}
+type Hooks = {
+  report: (reading: Reading) => void
+  settings: (what: 'camera' | 'sound') => void
+  menu: () => void
+}
+export class Run {
+  track: Track
+  settings: Profile
+  input: Input
+  private session?: Session
+  private hooks: Hooks
+  private ctx: AbortController
+  private sound: Sound
+  private world?: World
+  private player: Car
+  private others: Car[] = []
+  private pack: Car[] = []
+  private laps: number
+  private phase: Phase = 'loading'
+  private beforePause: Phase = 'running'
+  private count = -1
+  private clock = -3.14
+  private raf = 0
+  private prev = 0
+  private lastReport = 0
+  private tape: number[] = []
+  private ghost: ReturnType<typeof getGhost> = null
+  private ghostAt: ReturnType<typeof replayClock> = null
+  private outbox: number[] = []
+  private record?: ReturnType<typeof saveResult>
+  private pausedAt = 0
+  private canvas: HTMLCanvasElement
+  constructor(canvas: HTMLCanvasElement, profile: Profile, audio: Sound, hooks: Hooks, session?: Session) {
+    this.ctx = new AbortController()
+    this.canvas = canvas
+    this.hooks = hooks
+    this.sound = audio
+    this.session = session
+    this.settings = profile
+    this.track = getTrack(profile.track)
+    this.laps = profile.mode === 'Time trial' && !session ? 1 : profile.laps
+    const state = session?.view.race
+    if (session && state) {
+      this.player = cloneCar(state.cars[session.view.seat])
+      this.others = session.rivals()
+    } else if (profile.mode === 'Time trial') {
+      this.player = makeCar(0, profile.name, profile.paint, true)
+      this.ghost = getGhost(profile.track)
+      if (this.ghost) {
+        this.ghostAt = replayClock(this.track, this.ghost.tape, this.ghost.assist)
+        if (this.ghostAt) this.others = [makeCar(0, 'Best lap', profile.paint === 7 ? 2 : 7, true)]
+        else this.ghost = null
+      }
+    } else {
+      this.pack = grid(profile.name, profile.paint)
+      this.player = this.pack.at(-1)!
+      this.others = this.pack.slice(0, -1)
+    }
+    this.input = new Input((cmd) => {
+      if (cmd === 'pause') this.pause()
+      else this.hooks.settings(cmd)
+    })
+    document.addEventListener('visibilitychange', this.visibility, { signal: this.ctx.signal })
+    window.addEventListener('blur', this.blur, { signal: this.ctx.signal })
+    canvas.addEventListener('webglcontextlost', this.failure, { signal: this.ctx.signal })
+    this.report()
+    void this.prepare()
+  }
+  private async prepare() {
+    try {
+      const { createWorld } = await import('../render/world.ts')
+      if (this.ctx.signal.aborted) return
+      this.world = await createWorld(this.canvas, this.track, this.settings.quality, this.ctx.signal)
+      if (this.ctx.signal.aborted) {
+        this.world.dispose()
+        return
+      }
+      this.render(0)
+      this.phase = this.session ? 'waiting' : 'countdown'
+      this.report()
+      this.session?.command('ready')
+      this.prev = performance.now()
+      this.raf = requestAnimationFrame(this.frame)
+    } catch (error) {
+      if (!this.ctx.signal.aborted) {
+        console.error('Race scene initialization failed', error)
+        this.failure()
+      }
+    }
+  }
+  private failure = () => {
+    this.phase = 'error'
+    this.input.enabled = false
+    this.sound.quiet()
+    cancelAnimationFrame(this.raf)
+    this.report()
+  }
+  private visibility = () => {
+    if (document.hidden) {
+      if (!this.session) this.blur()
+      this.sound.quiet()
+    }
+    this.prev = performance.now()
+  }
+  private blur = () => {
+    if (!this.session && (this.phase === 'countdown' || this.phase === 'running')) this.pause()
+  }
+  pause() {
+    if (this.session) {
+      this.hooks.menu()
+      return
+    }
+    if (this.phase !== 'running' && this.phase !== 'countdown') return
+    this.beforePause = this.phase
+    this.phase = 'paused'
+    this.pausedAt = performance.now()
+    this.input.enabled = false
+    this.input.clear()
+    this.sound.quiet()
+    cancelAnimationFrame(this.raf)
+    this.report()
+  }
+  resume() {
+    if (this.phase !== 'paused') return
+    this.phase = this.beforePause
+    this.input.enabled = true
+    this.prev = Math.max(performance.now(), this.pausedAt)
+    this.sound.start(this.settings.sound)
+    this.report()
+    this.raf = requestAnimationFrame(this.frame)
+  }
+  private render(dt: number) {
+    this.world?.draw(
+      this.player,
+      this.others,
+      this.settings.camera,
+      dt,
+      this.count,
+      this.settings.reduced,
+      !!(this.session || this.ghost),
+    )
+  }
+  photo(view?: PhotoView) {
+    if (this.phase !== 'paused' || this.session) return
+    if (!view) {
+      this.render(0)
+      return
+    }
+    const offset = this.player.x + view.side
+    const ledge = clamp((Math.abs(offset) - this.track.info.width + 0.3) * 0.6)
+    const height = view.height + this.track.near(this.player.s).bank * view.side + ledge * 1.85
+    this.world?.draw(this.player, this.others, this.settings.camera, 0, this.count, true, !!this.ghost, {
+      ...view,
+      height,
+    })
+  }
+  capture() {
+    return new Promise<Blob>((resolve, reject) => {
+      this.canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error('Image unavailable'))),
+        'image/png',
+      )
+    })
+  }
+  private report() {
+    const seat = this.session?.view.seat
+    const race = this.session?.view.race
+    const c = this.player
+    const labels =
+      this.session && this.world
+        ? this.others.flatMap((o) => {
+            if (c.s > o.s || o.s - c.s > 90 || o.finish) return []
+            const p = this.world!.project(o)
+            return p.visible && p.x > 8 && p.x < 92 && p.y > 15 && p.y < 66
+              ? [{ name: o.name, x: p.x, y: p.y }]
+              : []
+          })
+        : []
+    this.hooks.report({
+      phase: this.phase,
+      time: c.finish || c.ticks * step,
+      car: cloneCar(c),
+      count: this.count,
+      record: this.record,
+      rivals: this.others.map(cloneCar),
+      labels,
+      split: this.ghostAt && c.s > 0 ? (c.finish || c.ticks * step) - this.ghostAt(c.s) : undefined,
+      place: this.ghost ? 1 : 1 + this.others.filter((o) => rankCars(o, c) < 0).length,
+      remain:
+        race?.stage === 'racing' && seat !== undefined && this.session
+          ? Math.ceil((race.deadline - this.session.now()) / 1000)
+          : 0,
+    })
+  }
+  private frame = (now: number) => {
+    if (this.ctx.signal.aborted || this.phase === 'paused' || this.phase === 'error') return
+    const dt = clamp((now - this.prev) / 1000, 0, 0.25)
+    this.prev = now
+    let controls = this.input.sample(this.settings)
+    if (!this.input.enabled && !this.session) return
+    const online = this.session
+    const race = online?.view.race
+    if (online) {
+      if (race?.stage !== 'racing' || online.view.status !== 'connected') {
+        this.sound.quiet()
+        this.raf = requestAnimationFrame(this.frame)
+        return
+      }
+      this.clock = online.elapsed()
+      // A host snapshot can compact the grid if another driver left while
+      // our last few inputs were in flight. Resume at its confirmed tick.
+      const confirmed = race.cars[online.view.seat]
+      if (confirmed.ticks !== this.player.ticks - this.outbox.length) {
+        this.player = cloneCar(confirmed)
+        this.outbox = []
+        this.input.enabled = !confirmed.finish && !document.querySelector('dialog[open]')
+      }
+      this.others = online.rivals()
+    } else this.clock += dt
+
+    const nextCount =
+      this.clock < -3.14
+        ? -1
+        : this.clock <= 0
+          ? Math.min(3, Math.ceil(-this.clock))
+          : this.clock < 0.7
+            ? 0
+            : -1
+    const change = this.count !== nextCount
+    if (change && nextCount >= 0) this.sound.beep(nextCount === 0)
+    this.count = nextCount
+    const c = this.player
+    if (!c.finish) this.phase = this.clock < 0 ? 'countdown' : 'running'
+    const target = Math.max(0, Math.floor(this.clock * hz))
+    let ticks = target - c.ticks
+    const delayed = ticks > hz * 0.6
+    // Stepping out of a live room never freezes another driver. If this tab
+    // slept, coast through the missed ticks instead of holding the throttle.
+    if (delayed) controls = neutral()
+    const bits = packInput(controls)
+    const u = unpackInput(bits)
+    while (ticks-- > 0 && !c.finish) {
+      if (this.pack.length)
+        stepPack(this.pack, c, u, this.track, this.laps, this.settings.assist, this.settings.difficulty)
+      else {
+        drive(c, u, this.track, this.laps, this.settings.assist)
+        if (online) this.outbox.push(bits)
+        else if (this.tape.length < 54001) this.tape.push(bits)
+      }
+      const ghost = this.others[0]
+      if (this.ghost && !ghost.finish && ghost.ticks < this.ghost.tape.length)
+        drive(ghost, unpackInput(this.ghost.tape[ghost.ticks]), this.track, 1, this.ghost.assist)
+    }
+    if (online && (this.outbox.length >= packetSize || c.finish) && this.outbox.length) {
+      online.transmit(this.outbox)
+      this.outbox = []
+    }
+    if (!c.finish) this.sound.tick(c, u.throttle, this.ghost ? [] : this.others, this.clock >= 0)
+    this.render(dt)
+    if (c.finish && this.phase !== 'finished') {
+      this.phase = 'finished'
+      this.input.enabled = false
+      this.sound.quiet()
+      if (!online)
+        this.record = saveResult(
+          this.settings,
+          c,
+          this.others.filter((o) => o.finish && o.finish < c.finish).length + 1,
+          this.tape,
+        )
+      this.report()
+    }
+    if (this.phase === 'finished' && !online) return
+    if (change || now - this.lastReport >= 68) {
+      this.lastReport = now
+      this.report()
+    }
+    this.raf = requestAnimationFrame(this.frame)
+  }
+  dispose() {
+    this.ctx.abort()
+    cancelAnimationFrame(this.raf)
+    this.input.dispose()
+    this.sound.quiet()
+    this.world?.dispose()
+  }
+}

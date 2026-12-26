@@ -1,0 +1,262 @@
+import { test, expect, type Page } from '@playwright/test'
+import { AxeBuilder } from '@axe-core/playwright'
+import { readFile } from 'node:fs/promises'
+
+const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
+const logErrors = (page: Page) => {
+  const failures: string[] = []
+  page.on('pageerror', (e) => failures.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error' && /THREE|GL_INVALID|shader/i.test(m.text())) failures.push(m.text())
+  })
+  return failures
+}
+const saveProfile = (page: Page, p: object) =>
+  page.addInitScript(
+    (profile) => {
+      if (!localStorage.getItem('strada-gt:v1:driver'))
+        localStorage.setItem('strada-gt:v1:driver', JSON.stringify(profile))
+    },
+    { sound: false, quality: 'Low', ...p },
+  )
+const speed = async (page: Page) => Number(await page.locator('.dial strong').textContent())
+const pressPause = async (page: Page) => {
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible()
+}
+const sizes = [
+  [1440, 900],
+  [1366, 768],
+  [1024, 768],
+  [768, 1024],
+  [390, 844],
+  [360, 640],
+  [320, 568],
+  [568, 320],
+  [844, 390],
+  [1280, 540],
+]
+test('the menu fits desktops, tablets, narrow phones and short landscape', async ({ page }) => {
+  const errors = logErrors(page)
+  await page.goto('./')
+  await expect(page.locator('.home')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height })
+    await page.waitForFunction(
+      (part) => document.querySelector<HTMLImageElement>('.cover img')?.currentSrc.includes(part),
+      width / height <= 0.88 ? 'phone-riviera' : 'cover.webp',
+    )
+    const bad = await page.evaluate(() => {
+      return [
+        ...document.querySelectorAll<HTMLElement>(
+          '.share, .records-tool, [aria-label="Settings"], .tune, .race-button, .course, .wordmark, .track-copy h2',
+        ),
+      ]
+        .filter((el) => {
+          const b = el.getBoundingClientRect()
+          const x = b.left + b.width / 2,
+            y = b.top + b.height / 2
+          return (
+            b.width < 15 ||
+            b.height < 8 ||
+            b.left < -0.5 ||
+            b.right > innerWidth + 0.5 ||
+            b.top < 0 ||
+            b.bottom > innerHeight + 1 ||
+            (el.matches('button') && !el.contains(document.elementFromPoint(x, y)))
+          )
+        })
+        .map((el) => el.getAttribute('aria-label') || el.className)
+    })
+    expect(bad, width + ' by ' + height).toEqual([])
+  }
+  await click(page, '03 Alpine Pass')
+  await expect(page.getByRole('heading', { name: 'Alpine Pass' })).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('heading', { name: 'Riviera Coast' })).toBeVisible()
+  await click(page, 'Race setup')
+  await click(page, '3')
+  await click(page, 'Pro')
+  await click(page, 'Jade')
+  await click(page, 'Done')
+  await click(page, 'Settings')
+  await page.getByLabel('Driver name').fill('Chris')
+  await click(page, 'mph')
+  await click(page, 'Done')
+  await page.reload()
+  await expect(page.locator('.track-stats')).toContainText('3 laps')
+  await expect(page.locator('.track-stats')).toContainText('Pro')
+  await expect(page.locator('.track-stats')).toContainText('mi')
+  await click(page, 'Race setup')
+  await expect(page.getByRole('button', { name: 'Jade' })).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('private invite is consumed once and Share never includes a code', async ({ page, baseURL }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'share', {
+      value: async (data: ShareData) => {
+        document.body.dataset.out = data.url
+      },
+    }),
+  )
+  await page.goto('./?campaign=play#room=ACE23')
+  await expect(page.getByLabel('Room code')).toHaveValue('ACE23')
+  await expect(page).not.toHaveURL(/room=/)
+  await click(page, 'Close')
+  await click(page, 'Share')
+  await expect(page.locator('body')).toHaveAttribute('data-out', baseURL!)
+  await click(page, 'Multiplayer')
+  await click(page, 'Close')
+})
+
+test('home, setup, settings and network choices have no serious accessibility findings', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.locator('.home')).toBeVisible()
+  for (const name of ['', 'Race setup', 'Settings', 'Multiplayer']) {
+    if (name) await click(page, name)
+    const result = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze()
+    const serious = result.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    expect
+      .soft(
+        serious.map((v) => [v.id, v.nodes.map((n) => [n.target, n.failureSummary])]),
+        name || 'Home',
+      )
+      .toEqual([])
+    if (name) await page.getByLabel('Close', { exact: true }).click()
+  }
+})
+
+test('PWA precaches a complete race on a subpath and survives a cold offline reload', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const errors = logErrors(page)
+  await saveProfile(page, { track: 'alpine', mode: 'Time trial', throttle: 'Manual' })
+  await page.goto('./')
+  await expect(page.locator('.home')).toBeVisible()
+  const result = await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready
+    const url = document.querySelector<HTMLLinkElement>('link[rel=manifest]')!.href
+    const m = await (await fetch(url)).json()
+    const keys = await caches.keys()
+    const key = keys.find((s) => s.startsWith('strada-gt:' + location.pathname + ':'))!
+    const items = await (await caches.open(key)).keys()
+    const sizes = await Promise.all(
+      m.icons.map(async (icon: { src: string }) => {
+        const img = new Image()
+        img.src = new URL(icon.src, url).href
+        await img.decode()
+        return [img.naturalWidth, img.naturalHeight]
+      }),
+    )
+    return {
+      sizes,
+      scope: reg.scope,
+      id: new URL(m.id, url).href,
+      start: new URL(m.start_url, url).href,
+      display: m.display,
+      names: items.map((f) => f.url.slice(reg.scope.length)),
+    }
+  })
+  expect(result.scope).toBe(baseURL)
+  expect(result.id).toBe(baseURL)
+  expect(result.start).toBe(baseURL)
+  expect(result.sizes).toEqual([
+    [192, 192],
+    [512, 512],
+    [512, 512],
+  ])
+  expect(result.display).toEqual('standalone')
+  expect(result.names).toEqual(
+    expect.arrayContaining([
+      'index.html',
+      'manifest.webmanifest',
+      'art/vegetation.webp',
+      'art/alpine.webp',
+      'art/canyon.webp',
+      'art/riviera.webp',
+    ]),
+  )
+  expect(result.names.some((s) => s.includes('world-'))).toBe(true)
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  await context.setOffline(true)
+  await page.reload()
+  await click(page, 'Multiplayer')
+  await expect(page.getByText('Connect to the internet to race online.')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Host a race/ })).toBeDisabled()
+  await click(page, 'Close')
+  await click(page, 'Start trial')
+  await expect(page.locator('.dash')).toBeVisible({ timeout: 60000 })
+  await page.keyboard.down('ArrowUp')
+  await expect.poll(() => speed(page), { timeout: 32000 }).toBeGreaterThan(16)
+  await page.keyboard.up('ArrowUp')
+  await page.keyboard.press('c')
+  await expect(page.locator('.toast')).toHaveText('Close camera')
+  await pressPause(page)
+  const time = await page.locator('.timing b').textContent()
+  await click(page, 'Photo mode')
+  await expect(page.locator('.dash')).toHaveCount(0)
+  await page.keyboard.press('ArrowRight')
+  await click(page, 'Zoom in')
+  const download = page.waitForEvent('download')
+  await click(page, 'Save photo')
+  const saved = await download
+  expect(saved.suggestedFilename()).toBe('Strada-GT-alpine.png')
+  const data = await readFile(await saved.path())
+  expect(data.subarray(1, 4).toString()).toBe('PNG')
+  expect(data.length).toBeGreaterThan(25000)
+  await click(page, 'Back to pause menu')
+  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible()
+  await click(page, 'Controls')
+  await expect(page.getByText('Handbrake', { exact: true })).toBeVisible()
+  await click(page, 'Back')
+  expect(await page.locator('.timing b').textContent()).toBe(time)
+  await click(page, 'Resume')
+  await expect(page.locator('.timing b')).not.toHaveText(time!)
+  await pressPause(page)
+  await click(page, 'Main menu')
+  await expect(page.locator('.home')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test.describe('touch driving', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  test('automatic throttle, simultaneous steering and brake, rotation and restart', async ({ page }) => {
+    const errors = logErrors(page)
+    await saveProfile(page, { track: 'canyon' })
+    await page.goto('./')
+    await click(page, 'Start race')
+    await expect(page.locator('.dash')).toBeVisible({ timeout: 60000 })
+    await expect(page.locator('.pedals .gas')).toHaveCount(0)
+    await expect.poll(() => speed(page)).toBeGreaterThan(18)
+    const cdp = await page.context().newCDPSession(page)
+    const touchPoints = await Promise.all(
+      ['left', 'brake'].map(async (key, id) => {
+        const rect = (await page.locator('[data-pedal="' + key + '"]').boundingBox())!
+        return { id, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      }),
+    )
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
+    await expect(page.locator('.pedal.held')).toHaveCount(2)
+    await expect.poll(() => speed(page)).toBe(0)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(page.locator('.pedal.held')).toHaveCount(0)
+    await page.setViewportSize({ width: 568, height: 320 })
+    await expect(page.getByRole('button', { name: 'Steer left' })).toBeInViewport({ ratio: 0.99 })
+    await expect(page.getByRole('button', { name: 'Brake', exact: true })).toBeInViewport({ ratio: 0.99 })
+    await click(page, 'Pause race')
+    await click(page, 'Restart race')
+    await expect(page.locator('.dash')).toBeVisible({ timeout: 60000 })
+    await click(page, 'Pause race')
+    await click(page, 'Main menu')
+    await expect(page.locator('.home')).toBeVisible()
+    expect(errors).toEqual([])
+  })
+})
