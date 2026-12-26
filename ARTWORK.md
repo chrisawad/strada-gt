@@ -6,6 +6,8 @@ The game loads the local WebP assets in [public/art](public/art). The production
 
 The [Riviera Coast](public/riviera-race.jpg) and [Red Canyon](public/canyon-race.jpg) install previews are screenshots of the running game on GitHub Pages, resized and compressed for distribution.
 
+[The lightweight TV car atlas](public/art/gt-cars.webp) contains seven camera angles in all eight paint colors. Run `node scripts/bake-cars.mjs` to render it again from the game's original 3D car model.
+
 ## Image generation inputs
 
 These are the original prompts. The two landscape variants referenced the Riviera cover. Each portrait referenced the landscape version of the same circuit.

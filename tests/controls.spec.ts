@@ -46,7 +46,7 @@ async function phone(p: Page, permission: 'denied' | 'granted') {
   expect(await p.evaluate(() => (window as any).orientationListeners)).toBe(0)
   await p.getByRole('switch', { name: /Tilt steering/ }).click()
 }
-test('motion permission is explicit and a denial leaves arrow controls enabled', async ({ page }) => {
+test('motion permission is explicit and a denial leaves screen steering enabled', async ({ page }) => {
   await phone(page, 'denied')
   await expect(page.getByText(/Motion access was denied/)).toBeVisible()
   await expect(page.getByRole('switch', { name: /Tilt steering/ })).toHaveAttribute('aria-checked', 'false')
@@ -73,12 +73,12 @@ test('tilt calibration, screen rotation, thumb override and sliding across contr
   await expect(page.locator('.dash')).toBeVisible()
   await expect.poll(listening).toBe(1)
   await motion(page, 0, 22)
-  await expect(page.locator('.pedal.held')).toHaveCount(0)
+  await expect(page.locator('[data-pedal].held')).toHaveCount(0)
   await motion(page, 0, 8)
   await expect(active(page, 'left')).toHaveCount(1)
   await page.setViewportSize({ width: 844, height: 390 })
   await motion(page, 3, 0, 90)
-  await expect(page.locator('.pedal.held')).toHaveCount(0)
+  await expect(page.locator('[data-pedal].held')).toHaveCount(0)
   await motion(page, 20, 0, 90)
   await expect(active(page, 'right')).toHaveCount(1)
   const touch = await page.context().newCDPSession(page)
@@ -107,9 +107,15 @@ test('tilt calibration, screen rotation, thumb override and sliding across contr
     type: 'touchMove',
     touchPoints: [{ id: 1, x: 375, y: 190 }, { id: 2, x: 455, y: 190 }, await point(3, 'gas')],
   })
-  await expect(page.locator('.pedal.held')).toHaveCount(1)
+  // Crossing the center turns left. The brake finger moved off the pedals
+  // onto the right half and should release without becoming a steering finger.
+  await expect(active(page, 'left')).toHaveCount(1)
+  await expect(active(page, 'right')).toHaveCount(0)
+  await expect(active(page, 'brake')).toHaveCount(0)
+  await expect(active(page, 'gas')).toHaveCount(1)
+  await expect(page.locator('[data-pedal].held')).toHaveCount(2)
   await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
-  await expect(page.locator('.pedal.held')).toHaveCount(0)
+  await expect(page.locator('[data-pedal].held')).toHaveCount(0)
   await page.keyboard.down('h')
   await expect(active(page, 'horn')).toHaveCount(1)
   await expect(active(page, 'horn')).toHaveCount(0, { timeout: 5000 })
@@ -119,6 +125,76 @@ test('tilt calibration, screen rotation, thumb override and sliding across contr
   await expect.poll(listening).toBe(0)
   await click(page, 'Resume')
   await motion(page, -24, 0, 90)
-  await expect(page.locator('.pedal.held')).toHaveCount(0)
+  await expect(page.locator('[data-pedal].held')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('the full race surface steers by click, hold and swipe without capturing pedals or menus', async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'strada-gt:v1:driver',
+      JSON.stringify({ touch: true, sound: false, throttle: 'Auto', quality: 'Low' }),
+    ),
+  )
+  await page.goto('./')
+  await click(page, 'Start race')
+  await expect(page.locator('.dash')).toBeVisible()
+  await expect(page.locator('.pedals [data-pedal="left"], .pedals [data-pedal="right"]')).toHaveCount(0)
+  const zones = page.locator('.steer-zone')
+  await expect(zones).toHaveCount(2)
+  for (const [width, height] of [
+    [390, 844],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect
+      .poll(() =>
+        zones.evaluateAll((nodes) =>
+          nodes.map((el) => {
+            const { x, y, width, height } = el.getBoundingClientRect()
+            return [x, y, width, height]
+          }),
+        ),
+      )
+      .toEqual([
+        [0, 0, width / 2, height],
+        [width / 2, 0, width / 2, height],
+      ])
+    await page.mouse.move(width * 0.12, height * 0.55)
+    await page.mouse.down()
+    await expect(active(page, 'left')).toHaveCount(1)
+    await page.mouse.move(width * 0.72, height * 0.45)
+    await expect(active(page, 'right')).toHaveCount(1)
+    await expect(active(page, 'left')).toHaveCount(0)
+    await page.mouse.up()
+    await expect(page.locator('.steer-zone.held')).toHaveCount(0)
+  }
+  // Observe across frames so even a click shorter than one frame must register.
+  await page.evaluate(() => {
+    const race = document.querySelector<HTMLElement>('.steer-zones')!
+    new MutationObserver(() => {
+      const el = race.querySelector<HTMLElement>('.held')
+      if (el) race.dataset.last = el.dataset.pedal
+    }).observe(race, { attributes: true, attributeFilter: ['class'], subtree: true })
+  })
+  const area = page.locator('.steer-zones')
+  await page.touchscreen.tap(180, 345)
+  await expect(area).toHaveAttribute('data-last', 'left')
+  await expect(page.locator('.steer-zone.held')).toHaveCount(0)
+  await page.mouse.click(685, 165)
+  await expect(area).toHaveAttribute('data-last', 'right')
+  await expect(page.locator('.steer-zone.held')).toHaveCount(0)
+  await area.evaluate((el) => el.removeAttribute('data-last'))
+  for (const name of ['Horn', 'Drift with handbrake', 'Brake', 'Change camera', 'Pause race']) {
+    await click(page, name)
+  }
+  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible()
+  await click(page, 'Resume')
+  await expect(page.locator('.steer-zone.held')).toHaveCount(0)
+  await expect(area).not.toHaveAttribute('data-last', /.+/)
   expect(errors).toEqual([])
 })

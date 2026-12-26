@@ -290,10 +290,10 @@ test.describe('touch driving', () => {
       }),
     )
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
-    await expect(page.locator('.pedal.held')).toHaveCount(2)
+    await expect(page.locator('[data-pedal].held')).toHaveCount(2)
     await expect.poll(() => speed(page)).toBe(0)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await expect(page.locator('.pedal.held')).toHaveCount(0)
+    await expect(page.locator('[data-pedal].held')).toHaveCount(0)
     await page.setViewportSize({ width: 568, height: 320 })
     await expect(page.getByRole('button', { name: 'Steer left' })).toBeInViewport({ ratio: 0.99 })
     await expect(page.getByRole('button', { name: 'Brake', exact: true })).toBeInViewport({ ratio: 0.99 })

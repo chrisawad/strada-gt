@@ -18,7 +18,7 @@ Select a circuit and press **Start race**. **Race setup** changes the number of 
 
 | Action | Keyboard | Touch | Standard gamepad |
 | --- | --- | --- | --- |
-| Steer | Left and right arrows or A and D | Arrows or tilt | Left stick or D-pad |
+| Steer | Left and right arrows or A and D | Tap either side of the screen or tilt | Left stick or D-pad |
 | Accelerate | Up arrow or W | Gas or automatic | Right trigger or A |
 | Brake | Down arrow or S | Brake | Left trigger or B |
 | Handbrake | Space | Drift | X |
@@ -27,9 +27,11 @@ Select a circuit and press **Start race**. **Race setup** changes the number of 
 | Sound | M | Race menu | Race menu |
 | Pause solo or open online menu | Escape or P | Pause or menu icon | Start |
 
+Tap or click the left or right half of the screen for a small steering correction, hold to keep turning, or slide across the center to switch directions. The horn, pedals and menus work independently.
+
 Use **Brake** to cut the throttle and scrub speed. Hold **Drift** while turning to slide the rear tires, then release and steer into the slide to catch it. You can slide a thumb between neighboring buttons, hold several controls at once and drag away to release. Steering assist corrects part of the turn. Switch it off in Settings for full control.
 
-For tilt, choose **Settings → Tilt steering** and grant motion access if prompted. Hold the phone at a comfortable angle and press **Center steering**. Try **Gentle** for long sweeping turns or **Quick** for smaller movements. The arrows override tilt. You can recenter from the pause or race menu. The game processes orientation readings on your device and saves just your preferences.
+For tilt, choose **Settings → Tilt steering** and grant motion access if prompted. Hold the phone at a comfortable angle and press **Center steering**. Try **Gentle** for long sweeping turns or **Quick** for smaller movements. Pressing either side of the screen or using the keyboard overrides tilt until you release. You can recenter from the pause or race menu. The game processes orientation readings on your device and saves just your preferences.
 
 Switch to **Hood** for the first-person view. A live mirror appears while another driver is close behind. Horn taps carry to nearby drivers in multiplayer. Sound settings apply to the horn too.
 
@@ -75,12 +77,12 @@ pnpm test:network
 pnpm preview
 ```
 
-The production build includes a content-versioned service worker and third-party notices. The browser tests exercise the release at a project subpath. Network tests build an isolated client under `.qa/` and start a temporary loopback signaling server. They never advertise a test room to live players. Set `FINISH_RACE=1` to drive all the way to results. Set `USE_CHROME=1` for a locally installed Chrome. An optional `RACE_URL` targets an existing release and limits the network test to its own private room.
+The production build includes a content-versioned service worker and third-party notices. The browser tests exercise the release at a project subpath. Network tests build an isolated client under `.qa/` and start a temporary loopback signaling server. They never advertise a test room to live players. Set `FINISH_RACE=1` to drive all the way to results, or `SIX_DRIVERS=1` to test six racing clients and a separate TV as drivers leave. Set `USE_CHROME=1` for a locally installed Chrome. An optional `RACE_URL` targets an existing release and limits the network test to its own private room.
 
 ## Deployment
 
 [GitHub Actions](.github/workflows/pages.yml) installs the locked dependencies, tests physics and networking, compiles the site, runs Chromium checks and deploys only `dist/` from `main`. Pull requests run verification without deploying. Configure GitHub Pages to use GitHub Actions. The optional repository variable `TURN_WORKER_URL` points to the shared public relay endpoint. Values prefixed with `VITE_` are part of the browser bundle and must be public. No relay credentials belong in the repository.
 
-For native Google Cast, register the deployment's HTTPS `receiver.html` as a custom receiver and set the repository variable `CAST_APP_ID`. For a local release build, set `VITE_CAST_APP_ID` before building. Without an ID the browser pairing option still works. The production build emits a classic receiver bundle for the Cast runtime. Run `pnpm build` and `pnpm preview` to test it. The Playwright tests stand in for Google’s device transport while using the real sender and receiver code.
+For native Google Cast, register the deployment's HTTPS `receiver.html` as a custom receiver and set the repository variable `CAST_APP_ID`. For a local release build, set `VITE_CAST_APP_ID` before building. Without an ID the browser pairing option still works. The production build emits a classic receiver bundle for the Cast runtime. If you change the 3D vehicle, run `node scripts/bake-cars.mjs` after installing Playwright Chromium to regenerate the lighter TV renderer's car graphics. Run `pnpm build` and `pnpm preview` to test it. The Playwright tests stand in for Google’s device transport while using the real sender and receiver code.
 
 [Artwork and asset inputs](ARTWORK.md) · [Third-party notices](https://chrisawad.github.io/strada-gt/third-party-notices.txt)

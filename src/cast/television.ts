@@ -60,7 +60,9 @@ export class Television {
   private arrived = 0
   private gap = 0.07
   private signal?: AbortController
-  private portrait = false
+  private width = 0
+  private height = 0
+  private smallCanvas = false
   private slow = 0
   private forceLite = false
   constructor(root: HTMLElement) {
@@ -80,7 +82,7 @@ export class Television {
     cancelAnimationFrame(this.schedule)
     delete this.root.dataset.view
     delete this.root.dataset.seats
-    this.root.replaceChildren()
+    this.root.textContent = ''
   }
   clear(message = 'Waiting for the driver…') {
     clearTimeout(this.timeout)
@@ -109,7 +111,7 @@ export class Television {
       this.standings(v)
       return
     }
-    const key = [v.track, v.mode, v.cars.length, ...v.cars.map((c) => c.paint)].join('-')
+    const key = [v.track, v.mode].join('-')
     if (this.key !== key) {
       this.key = key
       this.release()
@@ -118,6 +120,13 @@ export class Television {
       this.root.className = 'standby'
       this.root.append(logo(), tag('h1', '', 'Loading ' + getTrack(v.track).info.name + '…'))
       void this.load(v)
+    } else if (
+      this.drawn.length !== v.cars.length ||
+      this.drawn.some((c, i) => c.paint !== v.cars[i].paint)
+    ) {
+      // Keep the loaded track and GPU context when seats are compacted.
+      this.drawn = v.cars.map(toCar)
+      if (this.canvas) this.layout()
     }
   }
   private standings(v: Frame) {
@@ -178,7 +187,8 @@ export class Television {
     }
     this.root.className = 'running'
     this.root.style.backgroundImage = ''
-    this.root.replaceChildren(this.canvas!)
+    this.root.textContent = ''
+    this.root.append(this.canvas!)
     this.layout()
     this.schedule = requestAnimationFrame(this.draw)
   }
@@ -191,15 +201,21 @@ export class Television {
   }
   private layout() {
     for (const l of this.layers) l.box.remove()
-    this.portrait = innerHeight > innerWidth
-    this.cells = splitGrid(this.latest?.mode === 'Multiplayer' ? this.current.length : 1, this.portrait)
+    this.width = innerWidth
+    this.height = innerHeight
+    this.cells = splitGrid(
+      this.latest?.mode === 'Multiplayer' ? this.current.length : 1,
+      this.height > this.width,
+    )
     this.layers = this.cells.map(overlay)
     this.root.dataset.seats = String(this.layers.length)
     this.root.dataset.view = this.world ? '3d' : 'light'
     for (const layer of this.layers) this.root.append(layer.box)
     if (this.canvas && this.flat) {
-      this.canvas.width = this.portrait ? 720 : 1280
-      this.canvas.height = this.portrait ? 1280 : 720
+      const budget = this.smallCanvas ? 960 * 540 : 1280 * 720
+      const scale = Math.min(2, Math.sqrt(budget / Math.max(1, this.width * this.height)))
+      this.canvas.width = Math.max(1, Math.round(this.width * scale))
+      this.canvas.height = Math.max(1, Math.round(this.height * scale))
     }
   }
   private draw = (now: number) => {
@@ -207,17 +223,22 @@ export class Television {
     if (!v || menuStage(v)) return
     this.schedule = requestAnimationFrame(this.draw)
     const elapsed = now - this.prev
-    if (elapsed < 30) return
-    if (this.prev && this.world && !document.hidden) {
-      this.slow = elapsed > 140 ? this.slow + 1 : Math.max(0, this.slow - 1)
+    const still = v.stage === 'paused' || v.stage === 'loading'
+    if (elapsed < (still ? 85 : 30)) return
+    if (this.prev && !still && !document.hidden && (this.world || !this.smallCanvas)) {
+      this.slow = elapsed > 100 ? this.slow + 1 : Math.max(0, this.slow - 1)
       if (this.slow >= 12) {
-        this.fallback()
-        return
+        if (this.world) {
+          this.fallback()
+          return
+        }
+        this.smallCanvas = true
+        this.layout()
       }
     }
     const dt = clamp(elapsed / 1000, 0.001, 0.18)
     this.prev = now
-    if (this.portrait !== innerHeight > innerWidth) this.layout()
+    if (innerWidth !== this.width || innerHeight !== this.height) this.layout()
     const track = getTrack(v.track)
     // Interpolate the latest authoritative snapshots. Limit extrapolation
     // to a fraction of a second and never change race ordering or lap counts.

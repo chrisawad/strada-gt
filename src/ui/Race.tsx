@@ -1,5 +1,12 @@
 import { CastButton } from './Cast.tsx'
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react'
 import {
   Camera,
   ChevronLeft,
@@ -21,6 +28,7 @@ import {
 import { aheadLimit, paints, topGearSpeeds, views } from '../game/drive.ts'
 import { clamp, formatClock, ordinal } from '../game/math.ts'
 import type { Button } from '../game/input.ts'
+import { tilt } from '../game/tilt.ts'
 import { Run, type Reading } from '../game/run.ts'
 import type { Sound } from '../game/sound.ts'
 import { getTrack, type Track } from '../game/tracks.ts'
@@ -121,10 +129,22 @@ function Dial({ r, p }: { r: Reading; p: Profile }) {
   )
 }
 
-function Pedals({ run, auto, touch }: { run: Run | null; auto: boolean; touch: boolean }) {
+function DrivingControls({
+  run,
+  settings,
+  countdown,
+}: {
+  run: Run | null
+  settings: Profile
+  countdown: boolean
+}) {
+  const { touch } = settings
+  const ready = useSyncExternalStore(tilt.subscribe, tilt.status) === 'ready'
+  const guide = countdown && touch ? (settings.tilt && ready ? 'Tilt' : 'Tap') : ''
   function pedal(button: Button, label: string, icon: React.ReactNode, text?: string) {
+    const steering = button === 'left' || button === 'right'
     const press = (e: PointerEvent<HTMLButtonElement>) => {
-      if (e.button !== 0) return
+      if (e.button !== 0 || (steering && e.pointerType === 'touch' && !touch)) return
       e.preventDefault()
       e.currentTarget.setPointerCapture(e.pointerId)
       run?.input.press(e.pointerId, button)
@@ -134,21 +154,25 @@ function Pedals({ run, auto, touch }: { run: Run | null; auto: boolean; touch: b
       <button
         type="button"
         aria-label={label}
-        title={label}
+        title={steering ? undefined : label}
         data-pedal={button}
-        className={'pedal ' + button}
+        className={(steering ? 'steer-zone ' : 'pedal ') + button}
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={press}
-        onPointerUp={release}
+        onPointerUp={(e) => run?.input.press(e.pointerId, null, steering)}
         onLostPointerCapture={release}
         onPointerCancel={release}
         onPointerMove={(e) => {
-          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+          if (
+            !e.currentTarget.hasPointerCapture(e.pointerId) ||
+            (steering && e.pointerType === 'touch' && !touch)
+          )
+            return
           const target = document
             .elementFromPoint(e.clientX, e.clientY)
             ?.closest<HTMLButtonElement>('[data-pedal]')
-          // Keep both thumbs independent. Crossing between neighboring buttons
-          // transfers this pointer only. Leaving the pad releases the control.
+          // A thumb can switch sides or slide between pedals, but crossing
+          // from a pedal to the track must never start a turn (or vice versa).
           const within = target?.parentElement === e.currentTarget.parentElement
           run?.input.press(e.pointerId, within ? (target!.dataset.pedal as Button) : null)
         }}
@@ -158,7 +182,7 @@ function Pedals({ run, auto, touch }: { run: Run | null; auto: boolean; touch: b
             run?.input.press(-1, button)
           }
         }}
-        onKeyUp={() => run?.input.press(-1, null)}
+        onKeyUp={() => run?.input.press(-1, null, steering)}
         onBlur={() => run?.input.press(-1, null)}
       >
         {icon}
@@ -167,24 +191,24 @@ function Pedals({ run, auto, touch }: { run: Run | null; auto: boolean; touch: b
     )
   }
   return (
-    <div className={'pedals' + (auto ? ' auto' : ' manual')}>
-      <div className="horn-pad">
-        {pedal(
-          'horn',
-          'Horn',
-          <svg viewBox="0 0 32 26" aria-hidden="true">
-            <path d="M4 12h6l11-6v13l-11-4H4zM10 12v3M21 4v17M26 10l3-2m-3 8 3 2m-3-5h4" />
-            <path d="M4 10.5a2.8 2.8 0 1 0 0 5.6M10 16c0 7 7 7 7 3" />
-          </svg>,
-          touch ? undefined : 'H',
-        )}
+    <>
+      <div className={'steer-zones' + (guide ? ' guide' : '')}>
+        {pedal('left', 'Steer left', <ChevronLeft />, guide && guide + ' left')}
+        {pedal('right', 'Steer right', <ChevronRight />, guide && guide + ' right')}
       </div>
-      {touch && (
-        <>
-          <div className="steering-pad">
-            {pedal('left', 'Steer left', <ChevronLeft />)}
-            {pedal('right', 'Steer right', <ChevronRight />)}
-          </div>
+      <div className={'pedals' + (settings.throttle === 'Auto' ? ' auto' : ' manual')}>
+        <div className="horn-pad">
+          {pedal(
+            'horn',
+            'Horn',
+            <svg viewBox="0 0 32 26" aria-hidden="true">
+              <path d="M4 12h6l11-6v13l-11-4H4zM10 12v3M21 4v17M26 10l3-2m-3 8 3 2m-3-5h4" />
+              <path d="M4 10.5a2.8 2.8 0 1 0 0 5.6M10 16c0 7 7 7 7 3" />
+            </svg>,
+            touch ? undefined : 'H',
+          )}
+        </div>
+        {touch && (
           <div className="brake-pad">
             {pedal(
               'handbrake',
@@ -206,7 +230,7 @@ function Pedals({ run, auto, touch }: { run: Run | null; auto: boolean; touch: b
               </svg>,
               'Brake',
             )}
-            {!auto &&
+            {settings.throttle === 'Manual' &&
               pedal(
                 'gas',
                 'Gas to accelerate',
@@ -216,9 +240,9 @@ function Pedals({ run, auto, touch }: { run: Run | null; auto: boolean; touch: b
                 'Gas',
               )}
           </div>
-        </>
-      )}
-    </div>
+        )}
+      </div>
+    </>
   )
 }
 
@@ -358,6 +382,7 @@ export function Race({
             {track.info.name} · {trial ? 'Time trial' : session ? 'Multiplayer' : 'Race'}
           </h1>
           <div className="dash" style={{ '--hit': settings.reduced ? 0 : r.car.hit } as CSSProperties}>
+            <DrivingControls run={ref.current} settings={settings} countdown={r.phase === 'countdown'} />
             <div className="race-top">
               <div className="status">
                 {!trial ? (
@@ -435,7 +460,6 @@ export function Race({
             </div>
             <MiniMap track={track} r={r} />
             <Dial r={r} p={settings} />
-            <Pedals run={ref.current} auto={settings.throttle === 'Auto'} touch={settings.touch} />
             {!settings.touch && (idle || r.phase === 'countdown') && (
               <div className="key-help">
                 <span>

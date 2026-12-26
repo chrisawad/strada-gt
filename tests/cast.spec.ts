@@ -157,6 +157,12 @@ for (const light of [false, true]) {
       await page.route('https://www.gstatic.com/cast/sdk/libs/caf_receiver/**', (r) =>
         r.fulfill({ contentType: 'application/javascript', body: sdk }),
       )
+      // Simulate an older embedded receiver. Build targets handle syntax,
+      // but they do not supply newer browser or array methods.
+      await page.addInitScript(() => {
+        Reflect.deleteProperty(Array.prototype, 'at')
+        Reflect.deleteProperty(AbortSignal.prototype, 'throwIfAborted')
+      })
       if (light)
         await page.addInitScript(() => {
           const original = HTMLCanvasElement.prototype.getContext
@@ -188,11 +194,27 @@ for (const light of [false, true]) {
       await expect(page.locator('.seat')).toHaveCount(2)
       if (process.env.SAVE_CAST)
         await page.screenshot({ path: 'screenshots/tv-' + (light ? 'light' : '3d') + '.jpg', quality: 92 })
+      // A driver leaving must not restart the graphics engine for the remaining seats.
+      await page.locator('#screen canvas').evaluate((el) => el.setAttribute('data-test-track', 'retained'))
       await send(page, frame(6, 4))
       await expect(page.locator('.driver b')).toHaveText(['Ari', 'Leo', 'Max', 'Eva', 'Lin', 'Jay'])
-      await send(page, { ...frame(6, 5), stage: 'results' })
+      const five = frame(6, 5)
+      five.cars.splice(2, 1)
+      await send(page, five)
+      await expect(page.locator('#screen canvas')).toHaveAttribute('data-test-track', 'retained')
+      await expect(page.locator('.driver b')).toHaveText(['Ari', 'Leo', 'Eva', 'Lin', 'Jay'])
+      await page.setViewportSize({ width: 720, height: 1000 })
+      await expect.poll(async () => (await page.locator('.seat').last().boundingBox())?.width).toBe(720)
+      if (!light) {
+        await page
+          .locator('#screen canvas')
+          .evaluate((el) => el.dispatchEvent(new Event('webglcontextlost', { cancelable: true })))
+        await expect(page.locator('#screen')).toHaveAttribute('data-view', 'light')
+        await expect(page.locator('.driver b')).toHaveText(['Ari', 'Leo', 'Eva', 'Lin', 'Jay'])
+      }
+      await send(page, { ...five, revision: 6, stage: 'results' })
       await expect(page.locator('h1')).toHaveText('Race results')
-      await expect(page.locator('li')).toHaveCount(6)
+      await expect(page.locator('li')).toHaveCount(5)
       await page.evaluate(() => (window as any).leave())
       await expect(page.locator('h1')).toContainText('Waiting')
       await expect(page.locator('li,canvas')).toHaveCount(0)

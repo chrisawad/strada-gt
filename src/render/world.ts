@@ -23,7 +23,7 @@ export async function createWorld(
   signal: AbortSignal,
 ) {
   const art = await loadArt(track.info.id)
-  signal.throwIfAborted()
+  if (signal.aborted) throw new DOMException('Scene closed', 'AbortError')
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: quality !== 'Low',
@@ -128,7 +128,8 @@ export async function createWorld(
     const force = reduced ? 0 : 1
     const fast = clamp((c.speed - 12) / 65)
     const angle = f.heading + (c.yaw + c.slip * 0.42) * (hood ? 0.57 : 0.26)
-    const id = tile?.id ?? 0
+    // Paint IDs stay with each driver if an earlier seat leaves mid-race.
+    const id = tile ? c.paint : 0
     const spring = (springs[id] ??= { bearing: angle, smoothedX: c.x, roll: 0 })
     let { bearing, smoothedX, roll } = spring
     if (Math.abs(smoothedX - c.x) > 4.5) {

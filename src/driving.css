@@ -348,6 +348,73 @@
 .rear-mirror.visible {
   visibility: visible;
 }
+
+/* Full-height steering areas sit behind the controls and the race tools. */
+.steer-zones {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.steer-zone {
+  position: relative;
+  width: 50%;
+  height: 100%;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  transition: none;
+  cursor: default;
+  justify-content: flex-start;
+  gap: 0.18em;
+  padding-left: max(1.3vw, env(safe-area-inset-left));
+  font: italic 800 clamp(16px, min(3.1vw, 5.5dvh), 30px) / 1 var(--display);
+  letter-spacing: 0.05em;
+  text-shadow: 0 2px 5px #000;
+  text-transform: uppercase;
+  color: white;
+}
+.steer-zone.right {
+  flex-direction: row-reverse;
+  padding: 0 max(1.3vw, env(safe-area-inset-right)) 0 0;
+}
+.steer-zone:active:not(:disabled) {
+  transform: none;
+}
+.steer-zone:focus-visible {
+  outline-offset: -4px;
+  outline-color: var(--yellow);
+}
+.steer-zone::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.steer-zone.right::before {
+  transform: scaleX(-1);
+}
+.steer-zone svg {
+  color: var(--yellow);
+  stroke-width: 3.3;
+  width: 1.48em;
+  height: 1.48em;
+  filter: drop-shadow(0 2px 4px #0009);
+  opacity: 0;
+}
+.steer-zone span {
+  position: relative;
+}
+.guide .steer-zone::before {
+  background: radial-gradient(ellipse 78% 13% at 0% 50%, #040714d6, transparent);
+}
+.steer-zone.held::before {
+  background: radial-gradient(ellipse min(13vw, 165px) 44% at 0 50%, #ffda235e, transparent);
+}
+.guide .steer-zone svg,
+.steer-zone.held svg,
+.steer-zone:focus-visible svg {
+  opacity: 1;
+}
 .pedals,
 .pedals > div {
   display: flex;
@@ -359,9 +426,8 @@
   --gap: clamp(6px, 1.05vw, 12px);
   position: absolute;
   inset: auto var(--far) var(--lower) var(--edge);
-  justify-content: space-between;
+  justify-content: flex-end;
 }
-.steering-pad,
 .brake-pad {
   position: relative;
 }
@@ -403,19 +469,6 @@
   stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-.steering-pad svg {
-  height: 69%;
-  width: 69%;
-  stroke-width: 3.4;
-}
-.pedal.left {
-  border-top-right-radius: 9px;
-  border-bottom-right-radius: 9px;
-}
-.pedal.right {
-  border-top-left-radius: 9px;
-  border-bottom-left-radius: 9px;
 }
 .pedal.gas {
   color: var(--ink);
@@ -467,7 +520,7 @@
 }
 .touch .horn-pad {
   left: 0;
-  bottom: calc(100% + var(--gap) + 4px);
+  bottom: 0;
 }
 .touch .horn {
   --horn: clamp(46px, min(7.8vw, 14dvh), 67px);

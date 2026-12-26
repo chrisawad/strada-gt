@@ -85,6 +85,8 @@ full.onclick = () => {
 }
 document.addEventListener('fullscreenchange', () => {
   full.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'
+  full.blur()
+  reveal()
 })
 window.addEventListener('pointermove', reveal)
 window.addEventListener('pointerdown', reveal)

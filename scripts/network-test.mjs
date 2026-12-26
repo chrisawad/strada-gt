@@ -6,6 +6,7 @@ import { once } from 'node:events'
 
 const live = process.env.RACE_URL
 const full = !!process.env.FINISH_RACE
+const six = !!process.env.SIX_DRIVERS
 const errors = []
 const useChrome = !!process.env.USE_CHROME
 const sites = []
@@ -36,7 +37,7 @@ const wait = { timeout: 58000 }
 async function enter(url, name, paint) {
   const page = await browser.newPage({
     serviceWorkers: 'block',
-    viewport: { width: 854, height: 480 },
+    viewport: six ? { width: 496, height: 284 } : { width: 854, height: 480 },
     reducedMotion: 'reduce',
   })
   page.setDefaultTimeout(58000)
@@ -48,6 +49,15 @@ async function enter(url, name, paint) {
   page.on('console', (m) => {
     if (m.type() === 'error' && m.text().includes('THREE.')) errors.push(m.text())
   })
+  if (six) {
+    // Leave GPU time for all six clients on the same machine. This does not
+    // change the fixed simulation step, network clock or the TV's frame rate.
+    await page.addInitScript(() => {
+      const request = window.requestAnimationFrame.bind(window)
+      window.requestAnimationFrame = (fn) => window.setTimeout(() => request(fn), 70)
+      window.cancelAnimationFrame = (id) => window.clearTimeout(id)
+    })
+  }
   await page.addInitScript(
     (profile) => {
       window.hornPeak = 0
@@ -110,6 +120,8 @@ async function room(url) {
     await expect(b.locator('.roster li.self')).toContainText('Blair', wait)
     await expect(a.locator('.roster li')).toHaveCount(2)
     console.log('PASS  Reload and resume the same seat')
+  }
+  if (!live || six) {
     const friends = []
     for (const [i, name] of ['Casey', 'Dani', 'Ellis', 'Frankie'].entries()) {
       const guest = await enter(url, name, i + 2)
@@ -122,6 +134,10 @@ async function room(url) {
       friends.push(guest)
     }
     await expect(b.locator('.roster li')).toHaveCount(6, wait)
+    if (six) {
+      await sixDriverRace(a, friends)
+      return [a, b]
+    }
     for (const guest of friends) {
       await click(guest, 'Leave')
       await expect(a.locator('.roster li')).toHaveCount(5 - friends.indexOf(guest), wait)
@@ -238,6 +254,51 @@ async function room(url) {
   console.log('PASS  Return to grid, leave and close')
   return [a, b]
 }
+async function sixDriverRace(host, friends) {
+  const names = ['Ariel', 'Blair', 'Casey', 'Dani', 'Ellis', 'Frankie']
+  // Two earlier seats leaving will change this guest's seat number twice.
+  const caster = friends[2]
+  await click(caster, 'Cast')
+  await click(caster, 'Pair TV browser')
+  const viewer = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 } })
+  sites.push(viewer)
+  viewer.on('pageerror', (e) => errors.push(e.message))
+  const link = await caster.getByRole('link', { name: 'Open TV view' }).getAttribute('href')
+  await viewer.goto(link)
+  expect(new URL(viewer.url()).hash).toBe('')
+  await expect(viewer.locator('.drivers li span')).toHaveText(names, wait)
+  await click(caster, 'Continue')
+  await click(host, 'Start race')
+  await expect(viewer.locator('.driver b')).toHaveText(names, wait)
+  await expect
+    .poll(async () => {
+      const speeds = await viewer.locator('.speed').allTextContents()
+      return speeds.length === 6 && speeds.every((speed) => Number.parseInt(speed) > 61)
+    }, wait)
+    .toBeTruthy()
+  if (process.env.SAVE_CAST) await viewer.screenshot({ path: 'screenshots/six-drivers.jpg', quality: 95 })
+  console.log('PASS  All six players racing on a TV paired by link from the fifth driver')
+  for (const guest of friends.slice(0, 2)) {
+    await click(guest, 'Race menu')
+    await click(guest, 'Leave room')
+    names.splice(2, 1)
+    await expect(viewer.locator('.driver b')).toHaveText(names, wait)
+  }
+  await viewer.setViewportSize({ width: 768, height: 1024 })
+  await expect.poll(async () => (await viewer.locator('.seat').first().boundingBox())?.height).toBe(512)
+  await expect(viewer.locator('.driver b')).toHaveText(names, wait)
+  console.log('PASS  Five and four drivers after two departures, then portrait orientation')
+  await click(host, 'Race menu')
+  await click(host, /End race for everyone/)
+  await expect(viewer.locator('#screen h1')).toHaveText('Starting grid', wait)
+  await viewer.mouse.move(200, 150)
+  await click(viewer, 'Disconnect')
+  await expect(button(caster, 'Cast')).toBeVisible(wait)
+  await expect(viewer.locator('.drivers')).toHaveCount(0)
+  console.log('PASS  Disconnect initiated by TV')
+  await click(host, 'Leave')
+}
+
 async function match([a, b]) {
   for (const page of [a, b]) {
     await click(page, 'Multiplayer')
@@ -268,7 +329,7 @@ try {
     ],
   })
   const drivers = await room(url)
-  if (!live) await match(drivers)
+  if (!live && !six) await match(drivers)
   expect(errors).toEqual([])
 } catch (e) {
   console.error(e)

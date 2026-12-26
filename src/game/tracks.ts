@@ -151,11 +151,11 @@ function spline(points: Circuit['knots']) {
         mix(b[k], c[k], t * t * (3 - 2 * t)) +
         t * (1 - t) * ((1 - t) * (c[k] - a[k]) * m1 - t * (d[k] - b[k]) * m2)
       const p = { x: hermite('x'), y: hermite('y'), z: hermite('z') }
-      distances.push(distances.at(-1)! + dist(samples.at(-1)!, p))
+      distances.push(distances[distances.length - 1] + dist(samples[samples.length - 1], p))
       samples.push(p)
     }
   }
-  const length = distances.at(-1)!
+  const length = distances[distances.length - 1]
   const count = Math.round(length)
   const frames: Frame[] = []
   for (let i = 0, j = 0; i < count; i++) {

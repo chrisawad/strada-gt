@@ -24,6 +24,7 @@ export class Input {
   private fired = new Set<number>()
   private event: (s: 'pause' | 'camera' | 'sound') => void
   private visible = true
+  private tap?: { id: number; direction: 'left' | 'right'; start: number; sampled: boolean }
   private hornStart = -Infinity
   private hornDown = false
   private marked = ''
@@ -60,15 +61,23 @@ export class Input {
   clear = () => {
     this.keys.clear()
     this.pointers.clear()
+    this.tap = undefined
     this.active.clear()
     this.hornStart = -Infinity
     this.hornDown = false
     this.mark()
   }
-  press(id: number, button: Button | null) {
+  press(id: number, button: Button | null, released = false) {
+    const previous = this.pointers.get(id)
+    if ((previous ?? null) === button) return
+    // A quick click can begin and end between frames. Give it a brief,
+    // reproducible nudge. A slide, cancel or lost capture cancels that nudge.
+    if (this.tap?.id === id && !released) this.tap = undefined
     if (!button) this.pointers.delete(id)
     else if (this.enabled && this.visible) {
-      if (button === 'horn' && this.pointers.get(id) !== button) this.honk()
+      if (button === 'left' || button === 'right')
+        this.tap = { id, direction: button, start: performance.now(), sampled: false }
+      if (button === 'horn') this.honk()
       this.pointers.set(id, button)
     }
   }
@@ -92,6 +101,15 @@ export class Input {
     for (const key of this.keys) this.active.add(bindings[key])
     for (const button of this.pointers.values()) this.active.add(button)
     const button = (b: Button) => (this.active.has(b) ? 1 : 0)
+    if (this.tap) {
+      const age = performance.now() - this.tap.start
+      // Keep a brief click through the first slow frame, but never replay a stale tap.
+      if (age >= (this.tap.sampled ? 95 : 250)) this.tap = undefined
+      else {
+        if (!button('left') && !button('right')) this.active.add(this.tap.direction)
+        this.tap.sampled = true
+      }
+    }
     let steer = button('right') - button('left')
     let gas = button('gas'),
       brake = button('brake'),

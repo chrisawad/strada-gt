@@ -257,7 +257,7 @@ export function TiltOptions({ settings: p, change }: Preferences) {
           ? 'Motion access was denied. Allow motion for this site to use tilt steering.'
           : tilt.status() === 'insecure'
             ? 'Tilt steering needs a secure connection.'
-            : 'No orientation sensor is available here. Use the steering buttons or keys.',
+            : 'No orientation sensor is available here. Tap either side of the screen or use the keyboard.',
       )
     ask(false)
   }
@@ -290,7 +290,7 @@ export function TiltOptions({ settings: p, change }: Preferences) {
               <span ref={marker} />
             </div>
             <p className="hint">
-              Hold the phone in your driving position and center the dot. The arrows still work.
+              Hold your phone comfortably and center the dot. Tap either side of the screen to override tilt.
             </p>
             <button
               type="button"
@@ -308,7 +308,7 @@ export function TiltOptions({ settings: p, change }: Preferences) {
           <p className="hint" role="status">
             {state === 'waiting' || state === 'idle'
               ? 'Hold your phone level to set the center…'
-              : 'No motion detected. Use the arrows or keys. Check motion access, then turn tilt off and on to retry.'}
+              : 'No motion detected. Tap either side to steer. Check motion access, then turn tilt off and on to retry.'}
           </p>
         ))}
     </div>
@@ -344,8 +344,12 @@ export function Controls({ p }: { p: Profile }) {
         ))}
       </dl>
       <p className="hint">
-        <strong>Touch</strong> · Slide between arrows, or turn on tilt steering. Tap Drift while turning, then
-        release and countersteer. Use Brake to slow down.{' '}
+        <strong>Steering</strong> · Tap or click either side of the track to turn. Hold for a longer bend, or
+        slide across the center to switch directions. Touch takes priority over tilt until you let go.
+      </p>
+      <p className="hint">
+        <strong>Pedals</strong> · Tap Drift while turning, then release and countersteer. Use Brake to slow
+        down.{' '}
         {p.throttle === 'Auto'
           ? 'Auto acceleration stays on until you brake.'
           : 'Hold the yellow pedal to accelerate.'}
@@ -428,6 +432,7 @@ export function Settings({
         </button>
       )}
       {blocked && <p className="hint">This browser requires fullscreen from its own menu.</p>}
+      <TiltOptions settings={p} change={change} />
       <Choice
         title="Acceleration"
         icon={<Gauge />}
@@ -463,7 +468,12 @@ export function Settings({
           active={p.assist}
           toggle={() => change({ assist: !p.assist })}
         />
-        <Switch title="Touch controls" active={p.touch} toggle={() => change({ touch: !p.touch })} />
+        <Switch
+          title="Touch controls"
+          small="Tap either side to steer. Use the pedals to brake or drift."
+          active={p.touch}
+          toggle={() => change({ touch: !p.touch })}
+        />
         <Switch
           title="Reduce motion"
           small="Disables camera shake and speed zoom."
@@ -471,7 +481,6 @@ export function Settings({
           toggle={() => change({ reduced: !p.reduced })}
         />
       </div>
-      <TiltOptions settings={p} change={change} />
       <button className="primary flat" onClick={close}>
         Done <Check />
       </button>
