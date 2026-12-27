@@ -1,0 +1,174 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { TVPerformance, resolutions, surfacePixels, type TVLayout } from '../src/cast/performance.ts'
+import { readTVStats } from '../src/cast/stats.ts'
+
+const hd = { width: 1280, height: 720 }
+const full = { width: 1920, height: 1080 }
+const uhd = { width: 3840, height: 2160 }
+function trial(settings: Partial<TVLayout> = {}) {
+  const tv = new TVPerformance({ surface: hd, webgl: true, seats: 1, reflections: false, ...settings })
+  let now = 100
+  let packet = 0
+  tv.frame(now)
+  tv.frame((now += 1100)) // the first paint may include shader compilation
+  function run(fps: number, seconds = 1) {
+    const results: string[] = []
+    for (let i = 0; i < fps * seconds; i++) {
+      packet += 20
+      while (packet >= fps) {
+        tv.receive()
+        packet -= fps
+      }
+      const action = tv.frame((now += 1000 / fps))
+      if (action) results.push(action)
+    }
+    return results
+  }
+  return { tv, run, stall: (ms: number) => tv.frame((now += ms)) }
+}
+
+test('a TV measures the web surface and fits the true size between budget steps', () => {
+  assert.deepEqual(surfacePixels(1280, 720, 3), uhd)
+  assert.deepEqual(surfacePixels(1280, 720, 1.5), full)
+  assert.deepEqual(surfacePixels(1280, 720, Number.NaN), hd)
+  assert.deepEqual(resolutions({ width: 1366, height: 768 }).at(-1), { width: 1366, height: 768 })
+  assert.deepEqual(resolutions(uhd, { width: 2048, height: 1024 }).at(-1), { width: 1820, height: 1024 })
+  assert.deepEqual(resolutions({ width: 7680, height: 4320 }).at(-1), uhd)
+  assert.deepEqual(resolutions({ width: 1080, height: 1920 }).at(-1), { width: 1080, height: 1920 })
+  assert.deepEqual(resolutions({ width: 426, height: 240 }), [{ width: 426, height: 240 }])
+  for (const surface of [hd, full, uhd, { width: 855, height: 481 }, { width: 2880, height: 1440 }]) {
+    const sizes = resolutions(surface)
+    sizes.forEach((r, i) => {
+      assert.ok(r.width <= surface.width && r.height <= surface.height)
+      if (i) assert.ok(r.width > sizes[i - 1].width)
+    })
+  }
+})
+test('30 Hz is healthy for WebGL and Light, independent of 20 race updates per second', () => {
+  for (const webgl of [true, false]) {
+    const { tv, run } = trial({ webgl })
+    assert.deepEqual(run(30, 15), [])
+    assert.deepEqual(tv.size, hd)
+    assert.deepEqual(tv.stats, { fps: 30, updates: 20, view: webgl ? '3D' : 'Light' })
+    run(60, 2)
+    assert.equal(tv.stats?.fps, 60)
+    assert.equal(tv.stats?.updates, 20)
+  }
+})
+test('a stable high-density display probes up to 4K, with effects only after native resolution', () => {
+  const { tv, run } = trial({ surface: uhd, reflections: true })
+  assert.deepEqual(tv.size, hd)
+  assert.deepEqual(run(30, 2), [])
+  run(30, 4)
+  assert.deepEqual(tv.size, full)
+  run(30, 9)
+  assert.deepEqual(tv.size, uhd)
+  assert.equal(tv.reflections, false)
+  run(30, 3)
+  assert.equal(tv.reflections, true)
+  run(15)
+  assert.equal(tv.reflections, false)
+  assert.deepEqual(tv.size, uhd)
+})
+test('solo and split layouts have independent ceilings, warm-up periods and upgrade decisions', () => {
+  for (const seats of [2, 3, 6]) {
+    const { tv, run } = trial({ seats, surface: full, reflections: true })
+    assert.equal(tv.size.height, 540)
+    run(30, 3)
+    assert.equal(tv.size.height, 540)
+    run(30, 18)
+    assert.deepEqual(tv.size, full)
+    assert.equal(tv.reflections, false)
+  }
+})
+test('a single stall is tolerated, sustained misses reduce size before dropping WebGL', () => {
+  const { tv, run, stall } = trial()
+  run(60, 1)
+  stall(280)
+  run(60, 2)
+  assert.deepEqual(tv.size, hd)
+  // Start on a fresh one-second window.
+  const active = trial()
+  assert.deepEqual(active.run(23), [])
+  assert.deepEqual(active.run(23), ['resize'])
+  assert.equal(active.tv.size.height, 540)
+  assert.deepEqual(active.run(15), ['resize'])
+  assert.equal(active.tv.size.height, 360)
+  assert.deepEqual(active.run(15), ['fallback'])
+})
+test('Light recovers after a short overload and never drops below its minimum', () => {
+  const { tv, run } = trial({ webgl: false })
+  assert.deepEqual(run(12, 4), ['resize', 'resize'])
+  assert.equal(tv.size.height, 360)
+  run(30, 4)
+  assert.equal(tv.size.height, 360)
+  run(30, 4)
+  assert.deepEqual(tv.size, hd)
+  assert.deepEqual(tv.stats, { fps: 30, updates: 20, view: 'Light' })
+})
+test('a bad upgrade is rolled back, backed off, then capped for this layout', () => {
+  const { tv, run } = trial({ surface: full })
+  run(30, 3)
+  assert.equal(tv.size.height, 900)
+  run(16)
+  assert.deepEqual(tv.size, hd)
+  assert.deepEqual(run(30, 23), [])
+  run(30)
+  assert.equal(tv.size.height, 900)
+  run(23, 2)
+  assert.deepEqual(run(30, 90), [])
+  assert.deepEqual(tv.size, hd)
+  // A smaller floor remains recoverable even after a higher level failed.
+  run(15)
+  run(30, 9)
+  assert.deepEqual(tv.size, hd)
+  const next = trial({ surface: full })
+  next.run(30, 7)
+  assert.deepEqual(next.tv.size, full)
+})
+test('a failed upgrade waits for healthy time even across a second resolution drop', () => {
+  const { tv, run } = trial({ surface: uhd, webgl: false })
+  run(30, 3)
+  assert.equal(tv.size.height, 900)
+  run(12, 2)
+  assert.equal(tv.size.height, 540)
+  run(28, 30)
+  run(30, 5)
+  assert.deepEqual(tv.size, hd)
+  run(30, 18)
+  assert.deepEqual(tv.size, hd)
+  run(30)
+  assert.equal(tv.size.height, 900)
+})
+test('pausing keeps the readout without counting time away as load or upgrade headroom', () => {
+  const { tv, run, stall } = trial({ surface: uhd })
+  run(30, 2)
+  const before = tv.stats
+  tv.reset()
+  assert.equal(tv.stats, before)
+  stall(8000)
+  stall(33)
+  run(30, 2)
+  assert.deepEqual(tv.size, hd)
+  assert.equal(tv.stats?.updates, 20)
+  run(30)
+  assert.equal(tv.size.height, 900)
+})
+test('the diagnostics channel accepts old rates and ignores unrelated or impossible fields', () => {
+  const old = { fps: 30, updates: 20, view: 'Light' }
+  assert.deepEqual(readTVStats(old), old)
+  assert.equal(readTVStats({ ...old, fps: -1 }), undefined)
+  assert.equal(readTVStats({ ...old, updates: NaN }), undefined)
+  assert.equal(readTVStats({ ...old, view: 'other' }), undefined)
+  const picture = { ...hd, surfaceWidth: 1920, surfaceHeight: 1080, reason: 'slow' }
+  assert.deepEqual(readTVStats({ ...old, picture: { ...picture, extra: 'ignored' }, junk: 1 }), {
+    ...old,
+    picture,
+  })
+  for (const invalid of [{ width: 1921 }, { height: 1.5 }, { surfaceWidth: Infinity }, { height: '720' }]) {
+    assert.deepEqual(readTVStats({ ...old, picture: { ...picture, ...invalid } }), old)
+  }
+  assert.equal(readTVStats({ ...old, picture: { ...picture, reason: 'other' } })?.picture?.reason, undefined)
+  assert.equal(readTVStats({ ...old, view: '3D', picture })?.picture?.reason, undefined)
+})

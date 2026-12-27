@@ -36,9 +36,11 @@ let keepAlive = 0
 let pending: AbortController | undefined
 let request = 0
 let lastSent = 0
-const feed = sender && castDelivery(sender, (delivery, stats) => {
-  if (state.delivery !== delivery || state.stats !== stats) update({ delivery, stats })
-})
+const feed =
+  sender &&
+  castDelivery(sender, (delivery, stats) => {
+    if (state.delivery !== delivery || state.stats !== stats) update({ delivery, stats })
+  })
 
 function update(patch: Partial<Status>) {
   state = { ...state, ...patch }
@@ -120,7 +122,7 @@ export const television = {
     if (sender?.isConnected()) sender.stop()
     paired?.close()
     paired = undefined
-    update({ paired: false, pairing: false, code: '', error: '' })
+    update({ paired: false, pairing: false, code: '', error: '', stats: undefined })
     changed()
   },
   async pair() {
@@ -141,10 +143,13 @@ export const television = {
         },
         () => {
           if (turn !== request) return
-          update({ pairing: false, paired: true, code: '', error: '' })
+          update({ pairing: false, paired: true, code: '', error: '', stats: undefined })
           changed()
         },
         fail,
+        (stats) => {
+          if (turn === request && state.paired) update({ stats })
+        },
       )
     } catch {
       fail('Couldn’t start pairing. Reconnect to Wi-Fi and try again.')

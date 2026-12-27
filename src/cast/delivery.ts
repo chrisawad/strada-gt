@@ -1,4 +1,5 @@
 import { namespace, type Frame } from './protocol.ts'
+import { readTVStats } from './stats.ts'
 import type { TVStats } from './performance.ts'
 
 export type Delivery = 'checking' | 'received' | 'legacy' | 'waiting'
@@ -68,12 +69,7 @@ export function castDelivery(sender: Sender, notify: (delivery: Delivery, stats?
       }
       if (!Number.isSafeInteger(value.stradaGT) || value.stradaGT < target) return
       missed = target = 0
-      const stats = value.display
-      const measured =
-        stats &&
-        [stats.fps, stats.updates].every((n) => Number.isInteger(n) && n >= 0 && n <= 240) &&
-        (stats.view === '3D' || stats.view === 'Light')
-      notify('received', measured ? { fps: stats.fps, updates: stats.updates, view: stats.view } : undefined)
+      notify('received', readTVStats(value.display))
       schedule(4000)
     } catch {
       // Ignore unrelated messages on the Cast session.

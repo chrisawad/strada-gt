@@ -6,6 +6,76 @@
   overflow: clip;
   white-space: nowrap;
 }
+.tv-picture {
+  padding: 16px;
+  background: #0b0f17b0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-variant-numeric: tabular-nums;
+}
+.tv-rates {
+  font-size: clamp(13px, 3.9vw, 15px);
+  font-weight: 650;
+  color: var(--yellow);
+}
+.tv-picture dl,
+.tv-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.tv-picture dl {
+  margin: 12px 0;
+  padding-block: 11px;
+  border-block: 1px solid var(--line);
+}
+.tv-picture dt {
+  font-size: 13px;
+  color: #c6cbd7;
+}
+.tv-picture dd {
+  margin: 2px 0 0;
+  font: 730 clamp(15px, 4.85vw, 21px)/1.2 var(--numbers);
+  white-space: nowrap;
+}
+.tv-actions.stack {
+  grid-template-columns: 1fr;
+  gap: inherit;
+}
+@media (max-width: 419px) {
+  .tv-actions {
+    grid-template-columns: 1fr;
+  }
+  .tv-picture {
+    padding: 12px;
+  }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .tv-picture {
+    padding: 9px 14px;
+  }
+  .tv-picture dl {
+    margin-block: 6px;
+    padding-block: 6px;
+  }
+  .panel-body:has(.tv-picture) {
+    gap: 9px;
+    padding-block: 10px;
+  }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  .tv-picture {
+    padding-block: 7px;
+  }
+  .tv-picture dl {
+    padding-block: 4px;
+    margin-block: 5px;
+  }
+  .panel-body:has(.tv-picture) {
+    gap: 6px;
+    padding-block: 7px;
+  }
+}
 .room-menu,
 .screen-code {
   display: flex;

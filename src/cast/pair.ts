@@ -1,6 +1,8 @@
 import Peer, { type DataConnection, type PeerOptions } from 'peerjs'
 import { createRoomCodes } from '@chrisawad/multiplayer/invite'
 import type { Frame } from './protocol.ts'
+import { readTVStats } from './stats.ts'
+import type { TVStats } from './performance.ts'
 
 const codes = createRoomCodes(6)
 export const isScreenCode = codes.isRoomCode
@@ -20,6 +22,7 @@ export function openScreen(
   ready: (code: string) => void,
   connected: () => void,
   failed: (msg: string) => void,
+  report: (stats?: TVStats) => void,
 ) {
   const code = codes.newRoomCode()
   const host = new Peer(screenId(code), screenOptions)
@@ -58,6 +61,12 @@ export function openScreen(
       clearTimeout(expiry)
       host.disconnect()
       connected()
+    })
+    // The only return message carries bounded, read-only display stats.
+    conn.on('data', (message) => {
+      if (stopped || conn !== link || !message || typeof message !== 'object') return
+      if ('type' in message && message.type === 'displayStatus' && 'display' in message)
+        report(readTVStats(message.display))
     })
     conn.on('close', () => fail('The TV browser disconnected.'))
     conn.on('error', () => fail('Lost the TV connection. Pair the screen again.'))

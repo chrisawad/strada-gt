@@ -56,6 +56,8 @@ function connect() {
     link.on('open', () => peer.disconnect())
     link.on('error', fail)
     link.on('close', fail)
+    let nextReport = 0
+    let lastStage: string | undefined
     link.on('data', (message) => {
       if (viewer !== peer || !validFrame(message)) return
       if (!panel.hidden) {
@@ -66,6 +68,21 @@ function connect() {
       clearTimeout(timeout)
       timeout = window.setTimeout(fail, 30000)
       screen.receive(message)
+      const now = performance.now()
+      if (
+        (now >= nextReport || message.stage !== lastStage) &&
+        link.open &&
+        link.dataChannel.bufferedAmount < 4096
+      ) {
+        nextReport = now + 4000
+        lastStage = message.stage
+        try {
+          // JSON omits undefined properties. Explicitly clear race stats on the grid.
+          link.send({ type: 'displayStatus', display: screen.stats() ?? null })
+        } catch {
+          // The optional status exchange must never interrupt a race.
+        }
+      }
     })
   })
 }

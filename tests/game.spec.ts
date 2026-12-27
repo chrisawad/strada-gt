@@ -355,6 +355,8 @@ test('PWA precaches a complete race on a subpath and survives a cold offline rel
     expect.arrayContaining([
       'index.html',
       'manifest.webmanifest',
+      'art/gt-cars.webp',
+      ...Array.from({ length: 8 }, (_, i) => 'art/gt-driver-' + i + '.webp'),
       'art/vegetation.webp',
       'art/alpine.webp',
       'art/hakone.webp',

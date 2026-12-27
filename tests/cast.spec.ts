@@ -162,6 +162,13 @@ test('the game sends only display frames to Cast, resumes its own session and st
   await expect(display.locator('.cue')).toHaveText('Paused')
   await click('Manage Cast')
   await expect(page.getByText(/TV · (3D|Light) · \d+ fps · \d+ updates\/s/)).toBeVisible()
+  await expect(page.getByText('Race image', { exact: true })).toBeVisible()
+  await expect(page.getByText('TV app size', { exact: true })).toBeVisible()
+  await expect(page.locator('.tv-picture dd').last()).toHaveText('1100 × 720')
+  await expect(page.locator('.tv-picture dd').first()).toHaveText(/\d+ × \d+/)
+  if (process.env.SAVE_CAST) {
+    await page.screenshot({ path: 'screenshots/cast-phone.jpg', quality: 94 })
+  }
   await click('Stop casting')
   await expect(display.locator('h1')).toContainText('Waiting')
   expect(errors).toEqual([])
@@ -329,3 +336,101 @@ for (const light of [false, true]) {
     },
   )
 }
+
+test('a 30 Hz Light receiver uses the graphics surface, recovers after load and explains the fallback', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.route('https://www.gstatic.com/cast/sdk/libs/caf_receiver/**', (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: sdk }),
+  )
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      name: string,
+      ...args: unknown[]
+    ) {
+      return name === 'webgl2' ? null : Reflect.apply(get, this, [name, ...args])
+    } as typeof get
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1.5, configurable: true })
+    // Drive whole requestAnimationFrame intervals without depending on the
+    // host GPU's speed. All drawing and status messages use the actual bundle.
+    let id = 0
+    let now = 500
+    let sent = now
+    let sequence = 0
+    performance.now = () => now
+    const queue = new Map<number, FrameRequestCallback>()
+    window.requestAnimationFrame = (fn) => {
+      queue.set(++id, fn)
+      return id
+    }
+    window.cancelAnimationFrame = (key) => {
+      queue.delete(key)
+    }
+    ;(window as any).framesAt = (rate: number, count: number, race: Frame) => {
+      for (let i = 0; i < count; i++) {
+        now += 1000 / rate
+        while (now + 0.001 >= sent + 50) {
+          sent += 50
+          const elapsed = (sent - 500) / 1000
+          ;(window as any).feed({
+            ...race,
+            revision: race.revision + ++sequence,
+            time: race.time + elapsed,
+            cars: race.cars.map((car) => ({ ...car, s: car.s + car.speed * elapsed })),
+          })
+        }
+        const frames = Array.from(queue.values())
+        queue.clear()
+        for (const fn of frames) fn(now)
+      }
+      ;(window as any).feed({ type: 'getDisplayStatus', requestId: 10 })
+      return (window as any).answers.pop().display
+    }
+  })
+  await page.goto('./receiver.html')
+  await send(page, { type: 'hello' })
+  const solo: Frame = { ...frame(6, 1), mode: 'Race' }
+  let race = solo
+  await send(page, { type: 'raceState', snapshot: solo })
+  await page.waitForFunction(() => !!document.querySelector('canvas.track'), undefined, { polling: 50 })
+  const tick = (rate: number, n: number) =>
+    page.evaluate(({ rate, n, race }) => (window as any).framesAt(rate, n, race), { rate, n, race })
+  const start = await tick(30, 35)
+  expect(start).toMatchObject({
+    view: 'Light',
+    fps: 30,
+    updates: 20,
+    picture: { width: 1280, height: 720, surfaceWidth: 1920, surfaceHeight: 1080, reason: 'unavailable' },
+  })
+  const top = await tick(30, 150)
+  expect(top.picture).toMatchObject({ width: 1920, height: 1080 })
+  await tick(30, 125)
+  const slow = await tick(12, 37)
+  expect(slow.picture.height).toBeLessThan(1080)
+  const back = await tick(30, 430)
+  expect(back.picture).toEqual(top.picture)
+  race = frame(4, 10000)
+  await send(page, race)
+  const split = await tick(30, 36)
+  expect(split.picture).toMatchObject({ width: 960, height: 540 })
+  expect(await page.locator('.seat').count()).toBe(4)
+  race = { ...solo, revision: 20000 }
+  await send(page, race)
+  await page.waitForFunction(() => document.querySelectorAll('.seat').length === 1, undefined, {
+    polling: 50,
+  })
+  const again = await tick(30, 33)
+  expect(again.picture).toEqual(start.picture)
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1 })
+  })
+  expect((await tick(30, 34)).picture).toMatchObject({
+    surfaceWidth: 1280,
+    surfaceHeight: 720,
+    width: 1280,
+    height: 720,
+  })
+})

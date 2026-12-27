@@ -22,7 +22,7 @@ export type Quality = 'Auto' | 'High' | 'Low'
 export async function createWorld(
   canvas: HTMLCanvasElement,
   track: Track,
-  quality: Quality,
+  quality: Quality | 'TV',
   signal: AbortSignal,
 ) {
   const wet = track.info.weather === 'Rain'
@@ -43,7 +43,9 @@ export async function createWorld(
   const b = track.bounds
   const center = new THREE.Vector3((b.east + b.west) * 0.5, 12, (b.north + b.south) * 0.5)
   scene.add(landscape(track, art, light, compact), fixtures(track, light))
-  const shadow = bakeShadows(renderer, scene, light, center, compact)
+  // Keep the baked map at 2K on TVs. The multisampled display buffer can
+  // grow to 4K during the race and shares the same graphics memory.
+  const shadow = bakeShadows(renderer, scene, light, center, compact || quality === 'TV')
   const road = roadSurface(track, art, light)
   scene.add(backdrop(light), road)
   const rain = wet ? rainfall(track, light, compact) : null
@@ -113,7 +115,7 @@ export async function createWorld(
     results = false,
     storm?: Storm,
   ) {
-    if (!tile?.id) resize()
+    if (!tile) resize()
     if (tile) {
       const left = Math.round(canvas.width * tile.x)
       const bottom = Math.round(canvas.height * (1 - tile.y - tile.height))
@@ -124,7 +126,7 @@ export async function createWorld(
       renderer.setScissor(left, bottom, w, h)
       camera.aspect = aspect = w / h
     }
-    if (countdown < 0) adapt(dt)
+    if (!tile && countdown < 0) adapt(dt)
     if (!tile?.id) light.clock.value += dt
     light.speed.value = c.speed
     light.signal.value = countdown
@@ -251,7 +253,7 @@ export async function createWorld(
     }
     rain?.update(c, camera, reduced && (!photo || results), !!tile && tile.width * tile.height < 1, storm)
     light.reflecting.value = 0
-    if (reflectionPass && !tile && scale > 0.77) reflectionPass.render(camera, f)
+    if (reflectionPass && (tile ? tvReflections : scale > 0.77)) reflectionPass.render(camera, f)
     renderer.render(scene, camera)
     if (showing && frame) {
       mirror ??= createMirror(renderer, scene, track, frame, compact)
@@ -288,8 +290,13 @@ export async function createWorld(
     renderer.dispose()
     renderer.forceContextLoss()
   }
-  function setTVScale(value: number) {
-    scale = value
+  let tvReflections = false
+  function setTVSize(w: number, h: number, reflections: boolean) {
+    tvReflections = reflections
+    if (width === w && height === h) return
+    width = w
+    height = h
+    renderer.setSize(w, h, false)
   }
-  return { draw, project, dispose, setTVScale, art, info: renderer.info }
+  return { draw, project, dispose, setTVSize, art, info: renderer.info }
 }

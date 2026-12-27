@@ -6,7 +6,7 @@ import { createWorld, type Tile, type World } from '../render/world.ts'
 import { splitGrid, toCar, validFrame, type Frame } from './protocol.ts'
 import { liteView, prepareCars } from './lite.ts'
 import { RacePlayback } from './playback.ts'
-import { TVPerformance } from './performance.ts'
+import { surfacePixels, TVPerformance, type TVSize, type LightReason, type TVStats } from './performance.ts'
 import { mountSpeedometer, speedReading } from '../ui/speedometer.ts'
 
 function tag<K extends keyof HTMLElementTagNameMap>(name: K, cls: string, text = '') {
@@ -54,6 +54,26 @@ function overlay(cell: Tile, units: Frame['units'], seats: number) {
   box.append(driver, lap, speed, timer, cue)
   return { box, driver, name, position, lap, showSpeed, timer, cue }
 }
+// Ask the graphics API itself. A 4K video decoder and the number of CPU
+// cores don't tell us how large a game framebuffer can be.
+function gpuLimit(gl: WebGL2RenderingContext): TVSize {
+  const viewport: Int32Array = gl.getParameter(gl.MAX_VIEWPORT_DIMS)
+  const max = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE))
+  return { width: Math.min(max, viewport[0]), height: Math.min(max, viewport[1]) }
+}
+function openGL(canvas: HTMLCanvasElement, antialias: boolean) {
+  const options = { alpha: false, powerPreference: 'high-performance' } as const
+  if (antialias) {
+    try {
+      const gl = canvas.getContext('webgl2', { ...options, antialias: true })
+      if (gl) return gl
+    } catch {
+      // Some embedded devices only accept a single-sample framebuffer.
+    }
+  }
+  return canvas.getContext('webgl2', { alpha: false, antialias: false })
+}
+
 type Layer = ReturnType<typeof overlay>
 type LightView = { canvas: HTMLCanvasElement; draw: ReturnType<typeof liteView> }
 export class Television {
@@ -66,7 +86,13 @@ export class Television {
   private layers: Layer[] = []
   private cells: Tile[] = []
   private playback = new RacePlayback()
-  private performance = new TVPerformance()
+  private performance?: TVPerformance
+  private gl?: WebGL2RenderingContext
+  private limit?: TVSize
+  private reason?: LightReason
+  private reflections = false
+  private density = 1
+  private compactNext = false
   private current: Car[] = []
   private cooldown = new Cooldown()
   private results?: HTMLElement
@@ -81,16 +107,30 @@ export class Television {
   private signal?: AbortController
   private width = 0
   private height = 0
-  private forceLite = false
   constructor(root: HTMLElement) {
     this.root = root
     this.clear()
   }
   // A connected Cast route alone doesn't mean a race reached the display.
-  // Only the accepted revision and aggregate rates go back to the phone.
+  // Only rates and picture settings accompany the accepted revision.
   status() {
-    const stats = this.performance.stats
-    return { stradaGT: this.latest?.revision ?? null, ...(stats ? { display: stats } : {}) }
+    const display = this.stats()
+    return { stradaGT: this.latest?.revision ?? null, ...(display ? { display } : {}) }
+  }
+  stats(): TVStats | undefined {
+    const perf = this.performance
+    if (!perf?.stats || !this.canvas) return
+    const { surface } = perf.layout
+    return {
+      ...perf.stats,
+      picture: {
+        width: this.gl?.drawingBufferWidth ?? this.canvas.width,
+        height: this.gl?.drawingBufferHeight ?? this.canvas.height,
+        surfaceWidth: surface.width,
+        surfaceHeight: surface.height,
+        ...(this.reason ? { reason: this.reason } : {}),
+      },
+    }
   }
   private release() {
     this.signal?.abort()
@@ -105,7 +145,9 @@ export class Television {
     this.results = undefined
     this.focus = 0
     this.prev = this.hud = this.sceneTime = 0
-    this.performance.reset()
+    this.performance = undefined
+    this.gl = this.limit = this.reason = undefined
+    this.reflections = false
     cancelAnimationFrame(this.schedule)
     delete this.root.dataset.view
     delete this.root.dataset.seats
@@ -115,8 +157,8 @@ export class Television {
     clearTimeout(this.timeout)
     this.release()
     this.key = ''
+    this.compactNext = false
     this.latest = undefined
-    this.performance.stats = undefined
     this.playback = new RacePlayback()
     this.current = []
     this.root.className = 'standby'
@@ -142,26 +184,35 @@ export class Television {
       this.key = key
       this.release()
       this.playback = new RacePlayback()
-      this.performance.stats = undefined
       this.standings(v)
       return
     }
     const key = [v.track, v.mode].join('-')
-    if (this.key !== key) {
+    const restarting =
+      previous &&
+      (previous.stage === 'running' ||
+        previous.stage === 'results' ||
+        previous.stage === 'finished' ||
+        previous.stage === 'paused') &&
+      (v.stage === 'loading' ||
+        v.stage === 'countdown' ||
+        (v.stage === 'running' && previous.time > v.time + 1))
+    if (this.key !== key || (restarting && this.reason)) {
       this.key = key
       this.release()
       this.playback = new RacePlayback()
       this.playback.push(v, now)
-      this.performance.stats = undefined
       this.root.style.backgroundImage = cover(v.track)
       this.root.className = 'standby'
       this.root.append(logo(), tag('h1', '', 'Loading ' + getTrack(v.track).info.name + '…'))
       void this.load(v)
     } else {
       this.playback.push(v, now)
-      this.performance.receive()
+      if (restarting) this.performance = undefined
+      this.performance?.receive()
       // Keep the loaded track and GPU context when seats are compacted.
-      if (this.canvas && (changed || resultsChanged || previous?.units !== v.units)) this.layout()
+      if (this.canvas && (changed || restarting || resultsChanged || previous?.units !== v.units))
+        this.layout()
       else if (this.results && previous && v.cars.some((c, i) => c.finish !== previous.cars[i].finish))
         this.standings(v, this.results)
     }
@@ -212,29 +263,40 @@ export class Television {
     const abort = (this.signal = new AbortController())
     const track = getTrack(v.track)
     const canvas = tag('canvas', 'track')
-    if (
-      !this.forceLite &&
-      canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' })
-    ) {
-      canvas.addEventListener('webglcontextlost', (e) => {
-        if (abort.signal.aborted) return
-        e.preventDefault()
-        this.fallback()
-      })
-      try {
-        const world = await createWorld(canvas, track, 'Low', abort.signal)
-        if (abort.signal.aborted) {
+    const solo = v.mode !== 'Multiplayer' || v.cars.length === 1
+    const detailed = solo && !this.compactNext
+    this.compactNext = false
+    let lost = false
+    let gl: WebGL2RenderingContext | null = null
+    try {
+      gl = openGL(canvas, detailed)
+      if (gl) {
+        canvas.addEventListener('webglcontextlost', (e) => {
+          if (abort.signal.aborted) return
+          e.preventDefault()
+          lost = true
+          this.fallback('lost')
+        })
+        const limit = gpuLimit(gl)
+        const world = await createWorld(canvas, track, detailed ? 'TV' : 'Low', abort.signal)
+        if (abort.signal.aborted || lost || gl.isContextLost()) {
           world.dispose()
-          return
+          if (abort.signal.aborted) return
+          this.reason = 'lost'
+        } else {
+          this.limit = limit
+          this.gl = gl
+          this.world = world
+          this.canvas = canvas
+          this.reflections = detailed && (track.info.weather === 'Rain' || track.info.id === 'harbor')
         }
-        this.world = world
-        this.canvas = canvas
-      } catch {
-        if (abort.signal.aborted) return
-        this.forceLite = true
-      }
+      } else this.reason = 'unavailable'
+    } catch {
+      if (abort.signal.aborted) return
+      this.reason = lost || gl?.isContextLost() ? 'lost' : 'failed'
     }
     if (!this.world) {
+      this.compactNext = this.reason === 'lost' || this.reason === 'failed'
       this.canvas = tag('canvas', 'track')
       this.flat = liteView(this.canvas, track)
     } else {
@@ -274,37 +336,27 @@ export class Television {
     if (frame?.stage === 'running' && !this.reduced.matches && getTrack(frame.track).info.weather === 'Rain')
       return stormAt(this.playback.time)
   }
-  private fallback() {
+  private fallback(reason: LightReason) {
     if (!this.latest || !this.world || !this.canvas) return
-    this.forceLite = true
-    if (!this.spare) {
-      this.release()
-      void this.load(this.latest)
-      return
-    }
-    // Keep the clock, seat overlays and animation callback intact.
-    const { canvas, draw } = this.spare
+    this.reason = reason
+    this.compactNext = true
+    this.signal?.abort()
+    const art = this.world.art
+    this.world.dispose()
+    this.world = this.gl = this.limit = undefined
+    this.reflections = false
+    // Preserve the clock, camera assignments and HUD. If prewarming failed,
+    // retry after freeing the GPU using the images already loaded by Three.
+    const canvas = this.spare?.canvas ?? tag('canvas', 'track')
+    const draw = this.spare?.draw ?? liteView(canvas, getTrack(this.latest.track), art)
     this.flat = draw
     this.spare = undefined
-    this.signal?.abort()
-    this.world.dispose()
-    this.world = undefined
     this.canvas.replaceWith(canvas)
     this.canvas = canvas
-    this.performance.reset()
     this.root.dataset.view = 'light'
-    this.sizeCanvas()
-    const cars = this.playback.cars
-    const storm = this.storm()
-    for (const cell of this.cells)
-      draw(
-        cars[cell.id],
-        cars.filter((_, i) => i !== cell.id),
-        cell,
-        false,
-        this.sceneTime,
-        storm,
-      )
+    this.performance = undefined
+    this.configurePicture()
+    this.paint(this.latest, 0, false)
   }
   private layout() {
     const frame = this.latest
@@ -313,6 +365,7 @@ export class Television {
     for (const l of this.layers) l.box.remove()
     this.width = innerWidth
     this.height = innerHeight
+    this.density = window.devicePixelRatio || 1
     this.results?.remove()
     this.results = undefined
     this.focus = 0
@@ -324,7 +377,7 @@ export class Television {
       this.results = tag('section', 'standby results')
       this.root.append(this.results)
       this.standings(frame, this.results)
-      this.sizeCanvas()
+      this.configurePicture()
       return
     }
     this.cells = splitGrid(frame.mode === 'Multiplayer' ? this.current.length : 1, this.height > this.width)
@@ -336,15 +389,34 @@ export class Television {
       update(layer.name, this.current[i].name)
       this.root.append(layer.box)
     }
+    this.configurePicture()
+  }
+  private configurePicture() {
+    const surface = surfacePixels(this.width, this.height, this.density)
+    const previous = this.performance?.layout
+    const seats = this.cells.length
+    if (
+      previous &&
+      previous.seats === seats &&
+      previous.surface.width === surface.width &&
+      previous.surface.height === surface.height
+    )
+      return
+    this.performance = new TVPerformance({
+      surface,
+      limit: this.limit,
+      seats,
+      webgl: !!this.world,
+      reflections: this.reflections,
+    })
     this.sizeCanvas()
   }
   private sizeCanvas() {
-    this.world?.setTVScale(this.performance.level ? 0.72 : 1)
-    if (this.canvas && this.flat) {
-      const budget = this.performance.level >= 3 ? 640 * 360 : 960 * 540
-      const scale = Math.min(2, Math.sqrt(budget / Math.max(1, this.width * this.height)))
-      const width = Math.max(1, Math.round(this.width * scale))
-      const height = Math.max(1, Math.round(this.height * scale))
+    if (!this.canvas || !this.performance) return
+    const { width, height } = this.performance.size
+    if (this.world) {
+      this.world.setTVSize(width, height, this.performance.reflections)
+    } else {
       if (this.canvas.width !== width) this.canvas.width = width
       if (this.canvas.height !== height) this.canvas.height = height
     }
@@ -356,29 +428,40 @@ export class Television {
     const elapsed = now - this.prev
     const still = v.stage === 'paused' || v.stage === 'loading'
     if (elapsed < (still ? 120 : 12)) return
-    if (still || document.hidden) this.performance.reset()
-    else if (this.performance.frame(now, !!this.world)) {
-      if (this.world && this.performance.level >= 2) {
-        this.fallback()
+    if (
+      innerWidth !== this.width ||
+      innerHeight !== this.height ||
+      this.density !== (window.devicePixelRatio || 1)
+    )
+      this.layout()
+    if (still || document.hidden) this.performance?.reset()
+    else {
+      const action = this.performance?.frame(now)
+      if (action === 'fallback') {
+        this.prev = now
+        this.fallback('slow')
         return
       }
-      this.sizeCanvas()
+      if (action === 'resize') this.sizeCanvas()
     }
     const dt = clamp(elapsed / 1000, 0.001, 0.18)
     this.prev = now
-    if (innerWidth !== this.width || innerHeight !== this.height) this.layout()
     const track = getTrack(v.track)
     if (!still) this.sceneTime += dt
     this.playback.draw(now, track)
+    const hud = !this.hud || now - this.hud >= 80
+    if (hud) this.hud = now
+    this.paint(v, dt, hud)
+  }
+  private paint(v: Frame, dt: number, hud: boolean) {
+    const track = getTrack(v.track)
     const results = v.stage === 'results'
     const cars = this.playback.cars
     const storm = this.storm()
     const drawn =
       results || cars.some((c) => c.finish)
-        ? this.cooldown.advance(cars, track, still ? 0 : dt, results)
+        ? this.cooldown.advance(cars, track, v.stage === 'paused' || v.stage === 'loading' ? 0 : dt, results)
         : cars
-    const hud = !this.hud || now - this.hud >= 80
-    if (hud) this.hud = now
     for (const cell of this.cells) {
       const seat = results ? this.focus : cell.id
       const c = drawn[seat]

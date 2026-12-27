@@ -228,6 +228,13 @@ async function room(url) {
   await expect(a.locator('.rear-mirror')).toBeHidden()
   console.log('PASS  A trailing driver appears in the hood mirror, hidden in chase view')
   console.log('PASS  Independent controls and replicated positions')
+  await click(b, 'Race menu')
+  await click(b, 'Manage Cast')
+  await expect(b.locator('.tv-picture dd').last()).toHaveText('1280 × 720', wait)
+  await expect(b.locator('.tv-picture dd').first()).toHaveText(/\d+ × \d+/, wait)
+  await click(b, 'Continue')
+  await click(b, 'Resume')
+  console.log('PASS  The paired TV reports its picture size to the casting driver')
   if (full) {
     if (process.env.SAVE_CAST) {
       await expect
@@ -275,6 +282,7 @@ async function room(url) {
   await expect(b.locator('.roster li')).toHaveCount(2, wait)
   await expect(viewer.locator('#screen h1')).toHaveText('Starting grid', wait)
   await click(b, 'Manage Cast')
+  await expect(b.locator('.tv-picture')).toHaveCount(0, wait)
   await click(b, 'Stop casting')
   await click(b, 'Close')
   await expect(viewer.getByLabel('TV code')).toBeVisible(wait)

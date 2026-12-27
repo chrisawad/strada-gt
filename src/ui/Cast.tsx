@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Cast, ExternalLink, Monitor, RefreshCw, Unplug } from 'lucide-react'
 import { drawInviteQR } from '@chrisawad/multiplayer/invite'
 import { television } from '../cast/sender.ts'
+import type { TVStats } from '../cast/performance.ts'
 import { gameURL } from '../platform.ts'
 import { Modal } from './Dialogs.tsx'
 
@@ -35,6 +36,49 @@ function Code({ code }: { code: string }) {
     </>
   )
 }
+const lightReason = {
+  unavailable: 'WebGL 2 was unavailable on this TV.',
+  failed: 'The TV couldn’t start 3D graphics.',
+  lost: 'The TV lost its 3D graphics connection.',
+  slow: 'The TV switched to Light to keep the race smooth.',
+}
+
+function Picture({ stats }: { stats: TVStats }) {
+  const { picture } = stats
+  return (
+    <section className="tv-picture" aria-label="TV picture">
+      <p className="tv-rates">
+        TV · {stats.view} · {stats.fps} fps · {stats.updates} updates/s
+      </p>
+      {picture && (
+        <>
+          <dl>
+            <div>
+              <dt>Race image</dt>
+              <dd>
+                {picture.width} × {picture.height}
+              </dd>
+            </div>
+            <div>
+              <dt>TV app size</dt>
+              <dd>
+                {picture.surfaceWidth} × {picture.surfaceHeight}
+              </dd>
+            </div>
+          </dl>
+          <p className="hint">
+            {picture.reason
+              ? lightReason[picture.reason]
+              : stats.view === '3D'
+                ? 'WebGL 2 · Automatic quality'
+                : 'Automatic quality'}
+          </p>
+        </>
+      )}
+    </section>
+  )
+}
+
 export function CastButton({ compact = false }: { compact?: boolean }) {
   const [open, show] = useState(false)
   const { native, delivery, stats, error, pairing, paired, code } = useSyncExternalStore(
@@ -67,32 +111,37 @@ export function CastButton({ compact = false }: { compact?: boolean }) {
         <Modal title={connected ? 'Casting to TV' : 'Cast to TV'} close={close} icon={icon}>
           {connected ? (
             <>
-              <p role="status">
-                {paired || delivery === 'received'
-                  ? 'Your TV is ready. Start or resume a race on this device. One player fills the TV.'
-                  : delivery === 'waiting'
-                    ? 'The TV connected but hasn’t confirmed the picture. Try syncing again.'
-                    : delivery === 'legacy'
-                      ? 'Connected to an earlier TV version. Start a race on this device.'
-                      : 'Checking the picture on your TV…'}
-              </p>
-              {!paired && stats && (
-                <p className="hint">
-                  TV · {stats.view} · {stats.fps} fps · {stats.updates} updates/s
+              {stats ? (
+                <Picture stats={stats} />
+              ) : (
+                <p role="status">
+                  {paired || delivery === 'received'
+                    ? 'Your TV is ready. Start or resume a race on this device. One player fills the TV.'
+                    : delivery === 'waiting'
+                      ? 'The TV connected but hasn’t confirmed the picture. Try syncing again.'
+                      : delivery === 'legacy'
+                        ? 'Connected to an earlier TV version. Start a race on this device.'
+                        : 'Checking the picture on your TV…'}
                 </p>
               )}
-              <p className="hint">Controls and sound stay here. Multiplayer splits the TV between drivers.</p>
-              <button className="primary" onClick={close}>
-                Continue
-              </button>
-              {!paired && (delivery === 'waiting' || delivery === 'legacy') && (
-                <button className="secondary" onClick={television.sync}>
-                  <RefreshCw /> Sync TV
+              <p className="hint">
+                {stats
+                  ? 'Controls and sound stay on your device.'
+                  : 'Controls and sound stay here. Multiplayer splits the TV between drivers.'}
+              </p>
+              <div className={stats ? 'tv-actions' : 'tv-actions stack'}>
+                <button className="primary" onClick={close}>
+                  Continue
                 </button>
-              )}
-              <button className="secondary" onClick={television.stop}>
-                <Unplug /> Stop casting
-              </button>
+                {!paired && (delivery === 'waiting' || delivery === 'legacy') && (
+                  <button className="secondary" onClick={television.sync}>
+                    <RefreshCw /> Sync TV
+                  </button>
+                )}
+                <button className="secondary" onClick={television.stop}>
+                  <Unplug /> Stop casting
+                </button>
+              </div>
             </>
           ) : pairing ? (
             <>

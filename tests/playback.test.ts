@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { getTrack } from '../src/game/tracks.ts'
 import { makeCar } from '../src/game/drive.ts'
 import { RacePlayback } from '../src/cast/playback.ts'
-import { TVPerformance } from '../src/cast/performance.ts'
 import { publicCar, type Frame } from '../src/cast/protocol.ts'
 
 const track = getTrack('riviera')
@@ -82,31 +81,4 @@ test('brief gaps predict lateral motion, then freeze. Pause, restarts and finish
   assert.equal(view.cars[0].finish, 10.099)
   view.push(at(0), 1450)
   assert.equal(view.cars[0].s, 0)
-})
-
-test('TV lowers resolution before switching renderer, recovers after a single stall and measures the feed', () => {
-  const tv = new TVPerformance()
-  let t = 100
-  tv.frame(t, true)
-  tv.frame((t += 1100), true)
-  function run(fps: number, seconds: number) {
-    for (let i = 0; i < fps * seconds; i++) {
-      if (!(i % 3)) tv.receive()
-      tv.frame((t += 1000 / fps), tv.level < 2)
-    }
-  }
-  run(60, 2)
-  assert.deepEqual(tv.stats, { fps: 60, updates: 20, view: '3D' })
-  tv.frame((t += 280), true)
-  run(60, 2)
-  assert.equal(tv.level, 0)
-  run(15, 1)
-  assert.equal(tv.level, 1)
-  run(15, 1)
-  assert.equal(tv.level, 2)
-  run(30, 3)
-  assert.equal(tv.level, 2)
-  assert.equal(tv.stats?.view, 'Light')
-  run(20, 3)
-  assert.equal(tv.level, 3)
 })

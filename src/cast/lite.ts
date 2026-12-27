@@ -1,3 +1,5 @@
+import { paintEdges } from './markings.ts'
+import { asphaltWidth, cliffs, containerStack, panorama, pavement } from './scenery.ts'
 import { paints, type Car } from '../game/drive.ts'
 import { clamp, delta, mod, TAU } from '../game/math.ts'
 import type { Track } from '../game/tracks.ts'
@@ -26,91 +28,6 @@ export function prepareCars() {
   }
   return sheet
 }
-// The horizon photographs overlap at their edges. Crossfade once per
-// circuit so the sky can wrap smoothly as the camera completes a lap.
-function panorama(source: HTMLImageElement) {
-  const canvas = document.createElement('canvas')
-  canvas.width = 0
-  function paint() {
-    const width = source.naturalWidth,
-      height = source.naturalHeight
-    const overlap = Math.round(width * 0.055)
-    canvas.width = width - overlap
-    canvas.height = height
-    const ctx = canvas.getContext('2d')!
-    ctx.drawImage(source, 0, 0)
-    const fade = ctx.createLinearGradient(0, 0, overlap, 0)
-    fade.addColorStop(0, '#000')
-    fade.addColorStop(1, 'transparent')
-    ctx.fillStyle = fade
-    ctx.globalCompositeOperation = 'destination-out'
-    ctx.fillRect(0, 0, overlap, height)
-    ctx.globalCompositeOperation = 'destination-over'
-    ctx.drawImage(source, -canvas.width, 0)
-  }
-  if (source.complete && source.naturalWidth) paint()
-  else source.addEventListener('load', paint, { once: true })
-  return canvas
-}
-function pavement(desert: boolean, tex: HTMLImageElement, wet: boolean, port: boolean) {
-  const strip = document.createElement('canvas')
-  strip.width = 896
-  strip.height = 1024
-  const ctx = strip.getContext('2d')!
-  function paint() {
-    ctx.fillStyle = '#41444d'
-    ctx.fillRect(0, 0, 896, 1024)
-    if (tex.naturalWidth) {
-      ctx.globalAlpha = 0.66
-      ctx.drawImage(tex, 0, 0, 896, 1024)
-      ctx.globalAlpha = 1
-    }
-    const shade = ctx.createLinearGradient(0, 0, 896, 0)
-    shade.addColorStop(0, '#13172890')
-    shade.addColorStop(0.22, '#16182549')
-    shade.addColorStop(0.48, '#f2daba29')
-    shade.addColorStop(0.67, '#a6a2ad10')
-    shade.addColorStop(1, '#14172785')
-    ctx.fillStyle = shade
-    ctx.fillRect(0, 0, 896, 1024)
-    if (wet || port) {
-      ctx.fillStyle = wet ? '#1a334d70' : '#280a4282'
-      ctx.fillRect(0, 0, 896, 1024)
-      for (const side of [-1, 1]) {
-        const shine = ctx.createRadialGradient(0, 0, 0, 0, 0, 124)
-        shine.addColorStop(0, wet ? '#ffcb7599' : side < 0 ? '#00cbff80' : '#ff149680')
-        shine.addColorStop(1, 'transparent')
-        ctx.save()
-        ctx.translate(448 + side * (wet ? 235 : 350), 512)
-        ctx.scale(1, 4.12)
-        ctx.fillStyle = shine
-        ctx.fillRect(-124, -124, 248, 248)
-        ctx.restore()
-      }
-    }
-    for (const x of [175, 262, 625, 712]) {
-      const mark = ctx.createLinearGradient(x - 29, 0, x + 29, 0)
-      mark.addColorStop(0, '#0c0d1900')
-      mark.addColorStop(0.5, '#0c0d1931')
-      mark.addColorStop(1, '#0c0d1900')
-      ctx.fillStyle = mark
-      ctx.fillRect(x - 29, 0, 58, 1024)
-    }
-    for (const s of [-1, 1]) {
-      ctx.fillStyle = desert ? '#ffd159' : '#edeae4'
-      ctx.fillRect(444 + s * 7, 0, 8, desert ? 1024 : 512)
-      ctx.fillStyle = '#f7f3ed'
-      ctx.fillRect(443 + s * 392, 0, 10, 1024)
-      for (let j = 0; j < 8; j++) {
-        ctx.fillStyle = j % 2 ? '#d8422b' : '#e4e1d9'
-        ctx.fillRect(428 + s * 428, 128 * j, 40, 128)
-      }
-    }
-  }
-  if (!tex.complete) tex.addEventListener('load', paint, { once: true })
-  paint()
-  return strip
-}
 export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
   const ctx = canvas.getContext('2d', { alpha: false })!
   const desert = track.info.id === 'canyon',
@@ -125,7 +42,10 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
   const sky = panorama(source(art?.sky, track.info.id)),
     cars = prepareCars(),
     trees = source(desert ? art?.shrubs : art?.leaves, desert ? 'scrub' : 'vegetation')
-  const road = pavement(desert, source(art?.road, 'asphalt'), wet, port)
+  const asphalt = source(art?.road, 'asphalt')
+  const rock = coast || desert ? source(art?.stone, desert ? 'sandstone' : 'stone') : undefined
+  const ground = coast ? undefined : port ? asphalt : desert ? rock : source(art?.grass, 'grass')
+  const road = pavement(asphalt, ground, track.info)
   const bolts = wet ? (art?.bolts?.image ?? lightningAtlas()) : null
   const cloud = document.createElement('canvas')
   if (wet || port) {
@@ -137,8 +57,9 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
     g.fillStyle = fade
     g.fillRect(0, 0, 64, 64)
   }
-  const base = wet ? '#263c39' : port ? '#29233f' : desert ? '#ad6740' : coast ? '#846640' : '#628143'
-  const rock = source(art?.stone, desert ? 'sandstone' : 'stone')
+  const base = wet ? '#263c39' : port ? '#29233f' : desert ? '#ad6740' : coast ? '#59492e' : '#628143'
+  const crags = rock ? cliffs(rock) : []
+  const stacks = port ? [containerStack(true), containerStack(false)] : []
   const halfWidth = track.info.width + 0.74
   const treeRects = desert
     ? [
@@ -158,6 +79,8 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
     if (!trees.naturalWidth) return
     const [u, v, b, t] = treeRects[species]
     const width = (2 * size * (v - u)) / (t - b)
+    if (!coast && size > 40)
+      ctx.drawImage(contact, x - width * 0.55, y - width * 0.07, width * 1.1, width * 0.14)
     ctx.drawImage(
       trees,
       u * trees.naturalWidth,
@@ -170,13 +93,55 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
       size,
     )
   }
-  function drawCar(c: Car, x: number, y: number, width: number) {
-    if (wet) {
-      ctx.fillStyle = '#ff343855'
-      for (const side of [-1, 1])
-        ctx.fillRect(x + side * width * 0.27 - width * 0.068, y, 0.136 * width, 0.47 * width)
+  // Decode one high-resolution car per large view. Dense splits and rivals
+  // share the small atlas. Keep the cache bounded if drivers leave or switch.
+  const drivers = new Map<number, HTMLImageElement>()
+  function driver(paint: number) {
+    let tile = drivers.get(paint)
+    if (!tile) {
+      if (drivers.size >= 2) drivers.delete(drivers.keys().next().value!)
+      tile = image('gt-driver-' + paint)
+      drivers.set(paint, tile)
+      void tile.decode?.().catch(() => {})
     }
-    if (!cars.naturalWidth) {
+    return tile
+  }
+  const trail = document.createElement('canvas')
+  if (wet || port) {
+    trail.width = 64
+    trail.height = 160
+    const r = trail.getContext('2d')!
+    const glow = r.createRadialGradient(32, 32, 0, 32, 32, 32)
+    glow.addColorStop(0, '#ff44319c')
+    glow.addColorStop(0.4, '#ef201050')
+    glow.addColorStop(1, '#ef201000')
+    r.fillStyle = glow
+    r.scale(1, 2.5)
+    r.fillRect(0, 0, 64, 64)
+    // Break up the reflected light into wet, rippled patches.
+    r.globalCompositeOperation = 'destination-out'
+    r.fillStyle = '#0006'
+    for (let i = 0; i < 64; i += 2) r.fillRect(0, i, 64, 0.35 + 0.25 * Math.sin(i * 4))
+  }
+  const contact = document.createElement('canvas')
+  contact.width = 160
+  contact.height = 160
+  const g = contact.getContext('2d')!
+  const shade = g.createRadialGradient(80, 80, 0, 80, 80, 80)
+  shade.addColorStop(0, '#0a0911e8')
+  shade.addColorStop(0.54, '#0c0a13a6')
+  shade.addColorStop(1, '#0c0a1300')
+  g.fillStyle = shade
+  g.fillRect(0, 0, 160, 160)
+  function drawCar(c: Car, x: number, y: number, width: number, detail?: HTMLImageElement) {
+    ctx.drawImage(contact, x - 0.758 * width, y - 0.115 * width, width * 1.516, width * 0.27)
+    if (wet || port) {
+      ctx.globalAlpha = c.braking ? 1 : wet ? 0.76 : 0.45
+      for (const side of [-1, 1])
+        ctx.drawImage(trail, x + (side * 0.27 - 0.17) * width, y - width * 0.13, 0.34 * width, 0.79 * width)
+      ctx.globalAlpha = 1
+    }
+    if (!cars.naturalWidth && !detail?.naturalWidth) {
       ctx.fillStyle = paints[c.paint]
       ctx.fillRect(x - 0.49 * width, y - 0.46 * width, width, 0.46 * width)
       return
@@ -187,7 +152,24 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
     ctx.save()
     ctx.translate(x, y)
     ctx.rotate(c.roll * 0.027)
-    ctx.drawImage(cars, (yaw + 3) * 336, c.paint * 192, 336, 192, -span / 2, -0.84 * height, span, height)
+    const i = yaw + 3
+    if (detail?.naturalWidth) {
+      const tw = detail.naturalWidth / 4,
+        th = detail.naturalHeight / 2
+      ctx.drawImage(
+        detail,
+        (i % 4) * tw,
+        Math.floor(i / 4) * th,
+        tw,
+        th,
+        -span / 2,
+        -0.84 * height,
+        span,
+        height,
+      )
+    } else {
+      ctx.drawImage(cars, i * 336, c.paint * 192, 336, 192, -span / 2, -0.84 * height, span, height)
+    }
     if (c.braking) {
       ctx.fillStyle = '#ff2d20cc'
       const angle = yaw * 0.15
@@ -221,6 +203,9 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
   return (c: Car, others: Car[], cell: Tile, results = false, clock = 0, storm?: Storm) => {
     const w = canvas.width * cell.width,
       h = canvas.height * cell.height
+    // Lower resolutions should also save CPU time. A tile smaller than
+    // 540p needs fewer cross-sections and fewer subpixel paint layers.
+    const compact = w * h < 960 * 540
     ctx.save()
     ctx.translate(canvas.width * cell.x, canvas.height * cell.y)
     ctx.beginPath()
@@ -231,8 +216,8 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
     const center = results && !portrait ? w * 0.746 : w * 0.5
     const area = portrait ? h * 0.52 : h
     const focal = Math.min(area * 0.97, w * 0.925)
-    const horizon = area * 0.414
-    const height = (area * 2.7) / focal
+    const horizon = area * 0.342
+    const height = (area * 2.61) / focal
     const sin = Math.sin(f.heading),
       cos = Math.cos(f.heading)
     ctx.fillStyle = base
@@ -245,6 +230,16 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
       const origin = center - u * period
       const top = horizon - panoramaH * (coast ? 0.632 : desert ? 0.514 : wet ? 0.538 : port ? 0.602 : 0.472)
       for (let i = -1; i <= 1; i++) ctx.drawImage(sky, origin + i * period, top, period + 1, panoramaH)
+    }
+    if (!coast) {
+      // Blend the edge of the moving surface into the lower portion of the
+      // panorama. The hills and skyline remain visible behind the road.
+      const terrain = ctx.createLinearGradient(0, horizon, 0, horizon + 0.31 * area)
+      terrain.addColorStop(0, base + '00')
+      terrain.addColorStop(0.55, base + 'bb')
+      terrain.addColorStop(1, base)
+      ctx.fillStyle = terrain
+      ctx.fillRect(0, horizon, w, h - horizon)
     }
     // Draw behind the ridges, bridge spans and cedars. All cells reuse the
     // same prepainted channels, including on a mid-race switch from WebGL.
@@ -278,37 +273,32 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
     const project = (distance: number, x: number) => {
       const p = track.sample(c.s + distance, x)
       const lateral = (p.x - f.x) * cos + (p.z - f.z) * sin
-      const scale = focal / Math.max(2, 7.5 + distance)
+      // Project on the camera axis. On a hairpin the road curves out of
+      // view well before an equal length of straight road would.
+      const ahead = (p.x - f.x) * sin - (p.z - f.z) * cos
+      const depth = distance > 0 ? Math.max(distance * 0.42, ahead) : ahead
+      const scale = focal / Math.max(2, 6.6 + depth)
       return {
         x: center + lateral * scale,
-        y: horizon + (height - clamp(p.y - f.y - distance * f.slope, -6, 4)) * scale,
+        y: horizon + (height - clamp(p.y - f.y - depth * f.slope, -6, 4)) * scale,
         scale,
       }
     }
-    let end = Math.floor((c.s + 192) / 4) * 4
+    let end = Math.floor((c.s + (compact ? 152 : 192)) / 4) * 4
     let last = project(end - c.s, 0)
-    const rail = (x: number, y: number, x2: number, y2: number, size: number, post: boolean) => {
-      ctx.lineWidth = Math.max(1, 0.35 * size)
-      ctx.strokeStyle = '#4c5261'
-      ctx.beginPath()
-      ctx.moveTo(x, y)
-      ctx.lineTo(x2, y2)
-      ctx.stroke()
-      ctx.lineWidth = Math.max(0.75, 0.16 * size)
-      ctx.strokeStyle = port ? (x < center ? '#00ddff' : '#ff36a4') : wet ? '#94a5b5' : '#c5c4bf'
-      ctx.stroke()
-      if (post) {
-        ctx.fillStyle = '#555761'
-        ctx.fillRect(x2 - size * 0.06, y2, 0.12 * size, size * 0.67)
-        ctx.fillStyle = '#ffbd44'
-        ctx.fillRect(x2 - size * 0.08, y2 - size * 0.32, 0.16 * size, size * 0.17)
-      }
-    }
-    // Sample more densely near the camera. Align slices to the asphalt
-    // texture so the lane markings flow continuously at any frame rate.
+    let rows = [{ ...last, s: end }]
+    let far = true
+    // Align asphalt samples to world distance. The finer strips are only
+    // needed close to the camera. Paint the markings separately below.
     while (end > c.s - 4.2) {
       const distance = end - c.s
-      const step =
+      if (far && distance <= 48 && end % 4 === 0) {
+        // Distant rails must be behind the next bend's trees and cliffs.
+        paintEdges(ctx, rows, w, halfWidth, track.info, 'far')
+        rows = [{ ...last, s: end }]
+        far = false
+      }
+      const spacing =
         distance > 64
           ? 4
           : distance > 32
@@ -320,28 +310,32 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
                 : distance > 0
                   ? 0.25
                   : 0.125
+      const step = compact ? Math.min(4, spacing * 2) : spacing
       const start = end - step
       const p = project(start - c.s, 0)
+      // Include the first point below the picture so road markings always
+      // reach the near edge, including on very large drawing surfaces.
+      const interval = distance < 0 ? 1 : distance < 44 ? 2 : distance < 84 ? 4 : 8
+      if (start % interval === 0 && (p.y < h || rows[rows.length - 1].y < h)) rows.push({ ...p, s: start })
       const scale = (p.scale + last.scale) * 0.5
       const left = p.x - halfWidth * p.scale
       const right = p.x + halfWidth * p.scale
       const top = Math.floor(last.y)
       const height = Math.ceil(p.y) - top
       if (height > 0 && top < h) {
-        ctx.fillStyle = base
-        if (coast) ctx.fillRect(left - 2.1 * p.scale, top, w - left + 2.1 * p.scale, height + 1)
-        else ctx.fillRect(0, top, w, height + 1)
         const span = 2 * halfWidth * scale
-        if (left < w && right > 0) {
+        const combined = (span * road.width) / asphaltWidth
+        const extra = (combined - span) * 0.5
+        if (left - extra < w && right + extra > 0) {
           ctx.drawImage(
             road,
             0,
             mod(-end, 16) * 64,
-            896,
+            road.width,
             step * 64,
-            (last.x + p.x - span) * 0.5,
+            (last.x + p.x - combined) * 0.5,
             top,
-            span,
+            combined,
             height + 0.5,
           )
         }
@@ -362,29 +356,24 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
           : desert
             ? clamp((Math.sin(start * 0.015 + side) - 0.13) * 2.1)
             : 0
-        if (rock.naturalWidth && bank > 0) {
-          const cliff =
-            bank * ((coast ? 10 : 14) + Math.sin(start * 0.055) * 2 + Math.cos(start * 0.105) * 1.2)
-          const width = Math.max(2, Math.abs(x - prev) + 1)
-          const src = (mod(start, 32) * rock.naturalWidth) / 32
-          ctx.drawImage(
-            rock,
-            src,
-            0,
-            Math.max(1, (step * rock.naturalWidth) / 32),
-            rock.naturalHeight,
-            Math.min(x, prev),
-            p.y - cliff * p.scale,
-            width,
-            cliff * p.scale + 1,
-          )
+        const stride = distance > 96 ? 16 : distance > 40 || compact ? 8 : 4
+        if (crags.length && bank > 0.04 && start % stride === 0) {
+          const j = Math.floor(start * 0.25)
+          const tall = bank * ((coast ? 13 : 15) + Math.sin(start * 0.047) * 3 + Math.cos(start * 0.16) * 1.7)
+          const span = (10 + Math.cos(j) * 1.5) * p.scale
+          const xx = x + side * p.scale * (0.65 + 0.45 * Math.sin(j * 9))
+          const yy = p.y - tall * p.scale
+          const tex = crags[mod(j, crags.length)]
+          ctx.drawImage(tex, xx - (side < 0 ? span : 0), yy, span, (tall + 0.12) * p.scale)
         }
         if (port && start % 20 === 0 && distance > 2 && Math.sin(start * 0.034 + side) > -0.38) {
           const size = p.scale
-          ctx.fillStyle = (start / 20) % 2 ? '#27618a' : '#762d52'
-          ctx.fillRect(x + (side > 0 ? 2 : -11) * size, p.y - 6 * size, 9 * size, 6 * size)
-          ctx.fillStyle = '#16162f'
-          ctx.fillRect(x + (side > 0 ? 2 : -11) * size, p.y - 3 * size, 9 * size, 0.24 * size)
+          const stack = stacks[side > 0 ? 1 : 0]
+          const baseX = x + (side > 0 ? 1.6 : -11.6) * size
+          const single = Math.abs(start / 20 + side) % 3 === 0
+          const from = single ? 104 : 0
+          const high = (single ? 2.65 : 5.3) * size
+          ctx.drawImage(stack, 0, from, 400, 208 - from, baseX, p.y - high, 10 * size, high)
         }
         if (wet && distance > 0) {
           const s = mod(start, track.length)
@@ -406,18 +395,55 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
           ctx.fillStyle = wet ? '#ffde91' : '#d1edff'
           ctx.fillRect(x - (side > 0 ? 1.6 : 0) * p.scale, p.y - 7 * p.scale, p.scale * 1.6, p.scale * 0.29)
         }
-        if (!port && start % 12 === 0 && start - c.s > 0 && (side > 0 || !coast || start % 72 === 0)) {
+        if (coast && side > 0 && start % stride === 0 && distance > 0) {
+          const j = Math.floor(start * 0.25)
+          const species = (j + Math.floor(j / 4)) % 3 === 0 ? 0 : 1
+          const tall = (species === 0 ? 9.2 : 6.3) + Math.sin(j * 33.42) * 2.8
+          plant(x + p.scale * (0.78 + 0.45 * Math.sin(j * 9)), p.y, p.scale * tall, species)
+          if (distance < 50 && j % 2 === 0) plant(x + p.scale * 2.2, p.y, p.scale * (tall + 2), 1)
+        } else if (!port && !coast && start % 12 === 0 && start - c.s > 0) {
           const j = Math.abs(start / 12 + side * 31)
           const species = j % 3 === 0 ? 1 : 0
-          const tall =
-            (desert ? (species === 0 ? 4.1 : 1.6) : coast ? 9.2 : 12.6) +
-            Math.sin(j * 15.7) * (desert ? 1 : 3)
+          const tall = (desert ? (species === 0 ? 4.1 : 1.6) : 12.6) + Math.sin(j * 15.7) * (desert ? 1 : 3)
           plant(x + side * p.scale * (2.4 + Math.sin(j * 9)), p.y, p.scale * tall, species)
         }
-        rail(prev, last.y - 0.72 * last.scale, x, p.y - 0.72 * p.scale, scale, start % 4 === 0)
       }
       end = start
       last = p
+    }
+    const smooth = paintEdges(ctx, rows, w, halfWidth, track.info, compact ? 'compact' : 'near')
+    if (coast) {
+      const sun = mod(-0.12 - (f.heading + 0.41 * sin + 0.125 * Math.sin(2 * f.heading)) / TAU + 0.5, 1) - 0.5
+      const sx = center + sun * focal * 4.19
+      const ly = horizon - focal * 0.08
+      const amber = ctx.createRadialGradient(sx, ly, 0, sx, ly, focal * 0.48)
+      amber.addColorStop(0, '#ffb76968')
+      amber.addColorStop(0.58, '#ffb26a25')
+      amber.addColorStop(1, '#ffbd7200')
+      ctx.fillStyle = amber
+      ctx.fillRect(sx - focal * 0.48, ly - focal * 0.48, focal * 0.96, focal * 0.96)
+      const sunVisible = clamp((1.12 - Math.abs(sun * 4.19)) * 1.8)
+      if (sunVisible > 0) {
+        ctx.save()
+        ctx.globalAlpha = sunVisible
+        ctx.beginPath()
+        for (const p of smooth) ctx.lineTo(p.x - halfWidth * p.scale, p.y)
+        for (let i = smooth.length - 1; i >= 0; i--) {
+          const p = smooth[i]
+          ctx.lineTo(p.x + halfWidth * p.scale, p.y)
+        }
+        ctx.clip()
+        const light = ctx.createLinearGradient(sx - 0.25 * focal, 0, sx + 0.28 * focal, 0)
+        light.addColorStop(0, '#ffae7200')
+        light.addColorStop(0.22, '#ffab6322')
+        light.addColorStop(0.46, '#ffc9938d')
+        light.addColorStop(0.55, '#ffcd9182')
+        light.addColorStop(0.88, '#ffad6625')
+        light.addColorStop(1, '#ffae7200')
+        ctx.fillStyle = light
+        ctx.fillRect(sx - 0.27 * focal, horizon - focal * 0.07, focal * 0.56, h)
+        ctx.restore()
+      }
     }
     if (wet && storm?.cloud) {
       ctx.save()
@@ -436,9 +462,10 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
       .sort((a, b) => b.d - a.d)
     for (const { o, d } of visible) {
       const p = project(d, o.x)
-      drawCar(o, p.x, p.y, 2.16 * p.scale)
+      drawCar(o, p.x, p.y, 2.36 * p.scale)
     }
-    drawCar(c, center, area * 0.804, focal * 0.325)
+    const detail = cell.width * cell.height >= 0.5 ? driver(c.paint) : undefined
+    drawCar(c, center, area * 0.746, focal * 0.36, detail)
     if (wet) {
       if (storm?.cloud) {
         ctx.globalAlpha = storm.cloud
@@ -447,7 +474,7 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
         ctx.globalAlpha = 1
       }
       ctx.strokeStyle = '#d2eeff55'
-      ctx.lineWidth = 1
+      ctx.lineWidth = Math.max(1, h / 870)
       ctx.beginPath()
       for (let i = 0; i < Math.min(180, Math.floor(w * 0.24)); i++) {
         const z = 0.5 + (i % 7) * 0.11

@@ -23,8 +23,8 @@ const server = await createServer({
           import { setupLight } from '/src/render/light.ts'
           import { loadArt } from '/src/render/art.ts'
           import { makeCar,paints } from '/src/game/drive.ts'
-          window.bake = async () => {
-            const width=336, height=192, views=7
+          window.bake = async (detailed) => {
+            const width=detailed?672:336, height=detailed?384:192, views=7
             const renderer = new THREE.WebGLRenderer({antialias:true,alpha:true})
             renderer.setSize(width*2,height*2,false)
             renderer.setClearColor(0,0)
@@ -38,17 +38,25 @@ const server = await createServer({
             camera.lookAt(0,.49,0)
             const flat={ sample:()=>({x:0,y:0,z:0,bank:0,slope:0,heading:0}),info:{width:7} }
             const atlas=document.createElement('canvas')
-            atlas.width=width*views
-            atlas.height=height*paints.length
+            const sheets=[]
+            atlas.width=width*(detailed?4:views)
+            atlas.height=height*(detailed?2:paints.length)
             const ctx=atlas.getContext('2d')
             ctx.imageSmoothingQuality='high'
-            for (let paint=0;paint<paints.length;paint++) for(let i=0;i<views;i++){
-              const yaw=(i-3)*.15
-              car.set({...makeCar(0,'GT',paint,true),yaw,steer:yaw*1.5},flat)
-              renderer.render(scene,camera)
-              ctx.drawImage(renderer.domElement,i*width,paint*height,width,height)
+            for (let paint=0;paint<paints.length;paint++) {
+              if(detailed) ctx.clearRect(0,0,atlas.width,atlas.height)
+              for(let i=0;i<views;i++){
+                const yaw=(i-3)*.15
+                car.set({...makeCar(0,'GT',paint,true),yaw,steer:yaw*1.5},flat)
+                renderer.render(scene,camera)
+                const x=detailed?i%4:i, y=detailed?Math.floor(i/4):paint
+                ctx.drawImage(renderer.domElement,x*width,y*height,width,height)
+              }
+              if(detailed) sheets.push(atlas.toDataURL('image/webp',.945))
             }
-            return atlas.toDataURL('image/webp',.92)
+            if(!detailed) sheets.push(atlas.toDataURL('image/webp',.92))
+            renderer.dispose()
+            return sheets
           }
           </script>`,
             ),
@@ -69,12 +77,18 @@ try {
     if (m.type() === 'error') issues.push(m.text())
   })
   await page.goto(server.resolvedUrls.local[0] + 'cars.html')
-  const data = await page.evaluate(() => window.bake())
-  if (!data.startsWith('data:image/webp;base64,') || data.length < 50000 || issues.length)
-    throw Error('Bake failed ' + issues.join(', '))
-  const atlas = Buffer.from(data.split(',')[1], 'base64')
-  await writeFile('public/art/gt-cars.webp', atlas)
-  console.log('Rendered 7 rear views in 8 paint colors.', atlas.length, 'bytes')
+  for (const detailed of [false, true]) {
+    if (!detailed && process.argv.includes('--drivers')) continue
+    const sheets = await page.evaluate((detail) => window.bake(detail), detailed)
+    for (const [index, data] of sheets.entries()) {
+      if (!data.startsWith('data:image/webp;base64,') || data.length < 50000 || issues.length)
+        throw Error('Bake failed ' + issues.join(', '))
+      const atlas = Buffer.from(data.split(',')[1], 'base64')
+      const file = detailed ? 'gt-driver-' + index : 'gt-cars'
+      await writeFile('public/art/' + file + '.webp', atlas)
+      console.log(file, atlas.length, 'bytes')
+    }
+  }
 } finally {
   await browser?.close()
   await server.close()
