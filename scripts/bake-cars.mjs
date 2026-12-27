@@ -23,8 +23,10 @@ const server = await createServer({
           import { setupLight } from '/src/render/light.ts'
           import { loadArt } from '/src/render/art.ts'
           import { makeCar,paints } from '/src/game/drive.ts'
+          import { driverSheet, fieldSheet, lens } from '/src/cast/angles.ts'
           window.bake = async (detailed) => {
-            const width=detailed?672:336, height=detailed?384:192, views=7
+            const sheet=detailed?driverSheet:fieldSheet
+            const { width,height,angles,left,top,cellWidth:w,cellHeight:h }=sheet
             const renderer = new THREE.WebGLRenderer({antialias:true,alpha:true})
             renderer.setSize(width*2,height*2,false)
             renderer.setClearColor(0,0)
@@ -33,28 +35,28 @@ const server = await createServer({
             const car=vehicle(light,carKit(true))
             const scene=new THREE.Scene()
             scene.add(car.group)
-            const camera=new THREE.PerspectiveCamera(21,width/height,0.15,90)
-            camera.position.set(0,2.43,8.3)
-            camera.lookAt(0,.49,0)
+            const camera=new THREE.PerspectiveCamera(lens.fov,width/height,0.15,90)
+            camera.position.set(0,lens.height,lens.back)
+            camera.lookAt(0,lens.aim,0)
             const flat={ sample:()=>({x:0,y:0,z:0,bank:0,slope:0,heading:0}),info:{width:7} }
             const atlas=document.createElement('canvas')
             const sheets=[]
-            atlas.width=width*(detailed?4:views)
-            atlas.height=height*(detailed?2:paints.length)
+            atlas.width=w*sheet.columns
+            atlas.height=h*sheet.rows
             const ctx=atlas.getContext('2d')
             ctx.imageSmoothingQuality='high'
             for (let paint=0;paint<paints.length;paint++) {
               if(detailed) ctx.clearRect(0,0,atlas.width,atlas.height)
-              for(let i=0;i<views;i++){
-                const yaw=(i-3)*.15
+              for(let i=0;i<angles.length;i++){
+                const yaw=angles[i]
                 car.set({...makeCar(0,'GT',paint,true),yaw,steer:yaw*1.5},flat)
                 renderer.render(scene,camera)
-                const x=detailed?i%4:i, y=detailed?Math.floor(i/4):paint
-                ctx.drawImage(renderer.domElement,x*width,y*height,width,height)
+                const x=sheet.column(i,paint), y=sheet.row(i)
+                ctx.drawImage(renderer.domElement,2*left,2*top,2*w,2*h,x*w,y*h,w,h)
               }
-              if(detailed) sheets.push(atlas.toDataURL('image/webp',.945))
+              if(detailed) sheets.push(atlas.toDataURL('image/webp',.90))
             }
-            if(!detailed) sheets.push(atlas.toDataURL('image/webp',.92))
+            if(!detailed) sheets.push(atlas.toDataURL('image/webp',.88))
             renderer.dispose()
             return sheets
           }

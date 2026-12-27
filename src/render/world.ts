@@ -46,7 +46,7 @@ export async function createWorld(
     (quality === 'Auto' && (window.innerWidth < 850 || navigator.hardwareConcurrency <= 4))
   const b = track.bounds
   const center = new THREE.Vector3((b.east + b.west) * 0.5, 12, (b.north + b.south) * 0.5)
-  scene.add(landscape(track, art, light, compact || tv, tv), fixtures(track, light))
+  scene.add(landscape(track, art, light, compact || tv, tv), fixtures(track, light, tv))
   // Keep the baked map at 2K on TVs. The multisampled display buffer can
   // grow to 4K during the race and shares the same graphics memory.
   const shadow = bakeShadows(renderer, scene, light, center, software ? 512 : compact || tv ? 2048 : 4096)
@@ -56,6 +56,7 @@ export async function createWorld(
   if (rain) scene.add(rain.group)
   const closeKit = carKit(!compactTV),
     farKit = carKit(false, tv)
+  let playerKit = closeKit
   const player = vehicle(light, closeKit, tv)
   const effects = tireEffects(track, compact)
   scene.add(player.group, effects.group)
@@ -129,6 +130,17 @@ export async function createWorld(
       renderer.setViewport(left, bottom, w, h)
       renderer.setScissor(left, bottom, w, h)
       camera.aspect = aspect = w / h
+      // Scale by each driver's picture. Do this before updating the camera
+      // projection so the frustum also rejects geometry beyond the rain fog.
+      // Include rounded 720p sizes on surfaces such as 1918 × 1078.
+      light.simpleTV.value = w * h <= 1280 * 720 * 1.01 ? 1 : 0
+      camera.far = light.simpleTV.value ? (wet ? 390 : 720) : 1700
+      // At 360p and in small splits reuse the simpler vehicle geometry.
+      const kit = w * h < 600 * 600 ? farKit : closeKit
+      if (kit !== playerKit) {
+        player.useGeometry(kit)
+        playerKit = kit
+      }
     }
     if (!tile && countdown < 0) adapt(dt)
     if (!tile?.id) light.clock.value += dt
@@ -255,7 +267,8 @@ export async function createWorld(
         if (gap < 84 && opacity > 0.65) cast(model, rival)
       }
     }
-    rain?.update(c, camera, reduced && (!photo || results), !!tile && tile.width * tile.height < 1, storm)
+    const area = tile ? tile.width * tile.height : 1
+    rain?.update(c, camera, reduced && (!photo || results), area < 1, canvas.width * canvas.height * area, storm)
     light.reflecting.value = 0
     if (reflectionPass && (tile ? tvReflections : scale > 0.77)) reflectionPass.render(camera, f)
     renderer.render(scene, camera)
@@ -278,7 +291,7 @@ export async function createWorld(
     reflectionPass?.dispose()
     const resources = new Set<{ dispose(): void }>([shadow])
     for (const map of Object.values(art)) if (map) resources.add(map)
-    for (const kit of [closeKit, farKit]) for (const item of Object.values(kit)) resources.add(item)
+    for (const kit of [closeKit, farKit]) for (const item of Object.values(kit)) if (item) resources.add(item)
     scene.traverse((item) => {
       if (item instanceof THREE.Mesh || item instanceof THREE.Sprite) {
         resources.add(item.geometry)
@@ -300,9 +313,6 @@ export async function createWorld(
     if (width === w && height === h) return
     width = w
     height = h
-    // At 360p fine wheel and body detail is lost. Reuse the smaller
-    // mesh until the display recovers without rebuilding the scene.
-    player.useGeometry(Math.sqrt(w * h) < 600 ? farKit : closeKit)
     renderer.setSize(w, h, false)
   }
   return { draw, project, dispose, setTVSize, art, info: renderer.info }

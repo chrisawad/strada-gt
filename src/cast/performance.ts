@@ -81,9 +81,11 @@ export class TVPerformance {
   private updates = 0
   private stalls = 0
   private overrun = 0
+  private hitch = 0
   private last = 0
   private slow = 0
   private stable = 0
+  private holding = 0
   private healthy = 0
   private trial = 0
   private position: number
@@ -134,8 +136,8 @@ export class TVPerformance {
   // base a quality decision on hidden, paused or loading frames.
   reset() {
     this.warmed = false
-    this.start = this.last = this.frames = this.updates = this.stalls = this.overrun = 0
-    this.slow = this.stable = 0
+    this.start = this.last = this.frames = this.updates = this.stalls = this.overrun = this.hitch = 0
+    this.slow = this.stable = this.holding = 0
   }
 
   receive() {
@@ -175,6 +177,7 @@ export class TVPerformance {
     const gap = now - this.last
     if (gap > 46) this.stalls++
     this.overrun += Math.max(0, gap - 36)
+    this.hitch += Math.max(0, gap - 51)
     this.last = now
     const duration = now - this.start
     const { webgl, seats } = this.layout
@@ -184,6 +187,7 @@ export class TVPerformance {
     const quick =
       webgl &&
       this.starting &&
+      (this.position > 0 || this.frames * 1000 < duration * 18) &&
       duration >= 280 &&
       this.frames >= 4 &&
       this.stalls >= 0.8 * this.frames &&
@@ -197,16 +201,21 @@ export class TVPerformance {
     // A couple of three-refresh frames at 60 Hz can coexist with 33 fps.
     // A lengthy hitch or persistent judder should still block an upgrade.
     const smooth = fps >= 28 && this.overrun / duration <= 0.05
+    // At the smallest 3D size, a steady 24 fps is playable even when a
+    // 60 Hz display alternates between two and three refreshes. Don't let
+    // the same average hide repeated long freezes or justify an upgrade.
+    const hold3D = webgl && this.position === 0 && fps >= 24 && this.hitch / duration <= 0.03
     // An isolated pause can drag a whole window below 18 fps. Only cut
     // immediately if multiple frames arrived late in that window.
     const severe = fps < 18 && this.stalls >= 2
-    this.frames = this.updates = this.stalls = this.overrun = 0
+    this.frames = this.updates = this.stalls = this.overrun = this.hitch = 0
     this.start = now
-    this.slow = fps < 27 || late > 0.16 ? this.slow + 1 : 0
+    this.slow = !hold3D && (fps < 27 || late > 0.16) ? this.slow + 1 : 0
     this.stable = smooth ? this.stable + 1 : 0
+    this.holding = hold3D ? this.holding + 1 : 0
 
     if (quick || severe || this.slow >= 2) {
-      this.slow = this.stable = 0
+      this.slow = this.stable = this.holding = 0
       if (!this.position) return webgl && !this.layout.keep3D ? 'fallback' : undefined
       this.stepDown()
       return 'resize'
@@ -216,10 +225,10 @@ export class TVPerformance {
     if (this.trial > 0) this.trial--
     const next = this.levels[this.position + 1]
     const needed = seats === 1 ? 3 : seats === 2 ? 4 : 6
-    if (this.stable >= needed) this.proven = this.size
+    if (this.stable >= needed || this.holding >= needed) this.proven = this.size
     if (next && this.healthy >= next.retry && this.stable >= needed) {
       this.position++
-      this.stable = 0
+      this.stable = this.holding = 0
       this.trial = 4
       return 'resize'
     }

@@ -1,4 +1,6 @@
 import { paintEdges } from './markings.ts'
+import { baseline, driverSheet, fieldSheet, nearestView, span as carSpan } from './angles.ts'
+import { LightChase } from './chase.ts'
 import { asphaltWidth, cliffs, containerStack, panorama, pavement } from './scenery.ts'
 import { paints, type Car } from '../game/drive.ts'
 import { clamp, delta, mod, TAU } from '../game/math.ts'
@@ -6,6 +8,7 @@ import type { Track } from '../game/tracks.ts'
 import type { Storm } from '../game/storm.ts'
 import { boltSize, lightningAtlas, strikeHeading } from '../render/lightning.ts'
 import { bridges } from '../render/night.ts'
+import { chevron } from '../render/chevron.ts'
 import type { Tile } from '../render/world.ts'
 import type { Art } from '../render/art.ts'
 
@@ -15,7 +18,7 @@ import type { Art } from '../render/art.ts'
 const image = (name: string) => {
   const img = new Image()
   img.decoding = 'async'
-  img.src = './art/' + name + '.webp'
+  img.src = './art/' + name + '.webp' + (name.startsWith('gt-') ? '?views=2' : '')
   return img
 }
 // All circuits use the same car sheet. Load it once while the TV is on
@@ -30,6 +33,7 @@ export function prepareCars() {
 }
 export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
   const ctx = canvas.getContext('2d', { alpha: false })!
+  const chase = new LightChase()
   const desert = track.info.id === 'canyon',
     coast = track.info.id === 'riviera',
     wet = track.info.weather === 'Rain',
@@ -60,6 +64,7 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
   const base = wet ? '#263c39' : port ? '#29233f' : desert ? '#ad6740' : coast ? '#59492e' : '#628143'
   const crags = rock ? cliffs(rock) : []
   const stacks = port ? [containerStack(true), containerStack(false)] : []
+  const markers = [chevron(true, port), chevron(false, port)]
   const halfWidth = track.info.width + 0.74
   const treeRects = desert
     ? [
@@ -133,59 +138,58 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
   shade.addColorStop(1, '#0c0a1300')
   g.fillStyle = shade
   g.fillRect(0, 0, 160, 160)
-  function drawCar(c: Car, x: number, y: number, width: number, detail?: HTMLImageElement) {
-    ctx.drawImage(contact, x - 0.758 * width, y - 0.115 * width, width * 1.516, width * 0.27)
+  function drawCar(c: Car, x: number, y: number, width: number, yaw: number, detail?: HTMLImageElement) {
+    const large = !!detail?.naturalWidth
+    const atlas = large ? detail : cars
+    const sheet = large ? driverSheet : fieldSheet
+    const { angles, cellWidth, cellHeight } = sheet
+    const turn = clamp(yaw, angles[0], angles[angles.length - 1])
+    const tail = x - Math.sin(turn) * 0.95 * width
+    ctx.drawImage(contact, (x + tail) / 2 - 0.758 * width, y - 0.115 * width, width * 1.516, width * 0.27)
     if (wet || port) {
       ctx.globalAlpha = c.braking ? 1 : wet ? 0.76 : 0.45
       for (const side of [-1, 1])
-        ctx.drawImage(trail, x + (side * 0.27 - 0.17) * width, y - width * 0.13, 0.34 * width, 0.79 * width)
+        ctx.drawImage(trail, tail + (side * 0.27 - 0.17) * width, y - width * 0.13, 0.34 * width, 0.79 * width)
       ctx.globalAlpha = 1
     }
-    if (!cars.naturalWidth && !detail?.naturalWidth) {
+    if (!atlas.naturalWidth) {
       ctx.fillStyle = paints[c.paint]
       ctx.fillRect(x - 0.49 * width, y - 0.46 * width, width, 0.46 * width)
       return
     }
-    const yaw = clamp(Math.round((c.yaw + c.slip + c.steer * 0.035) / 0.15), -3, 3)
-    const span = width * 1.99,
-      height = (span * 192) / 336
+    const i = nearestView(angles, turn)
+    const angle = angles[i]
+    const scale = (width * carSpan) / sheet.width
     ctx.save()
-    ctx.translate(x, y)
+    // Anchor each pre-rendered view by its rear axle. Even between two
+    // angles the tail follows the continuous heading, with no ghost image.
+    ctx.translate(tail + Math.sin(angle) * 0.95 * width, y)
     ctx.rotate(c.roll * 0.027)
-    const i = yaw + 3
-    if (detail?.naturalWidth) {
-      const tw = detail.naturalWidth / 4,
-        th = detail.naturalHeight / 2
-      ctx.drawImage(
-        detail,
-        (i % 4) * tw,
-        Math.floor(i / 4) * th,
-        tw,
-        th,
-        -span / 2,
-        -0.84 * height,
-        span,
-        height,
-      )
-    } else {
-      ctx.drawImage(cars, i * 336, c.paint * 192, 336, 192, -span / 2, -0.84 * height, span, height)
-    }
+    ctx.drawImage(
+      atlas,
+      sheet.column(i, c.paint) * cellWidth,
+      sheet.row(i) * cellHeight,
+      cellWidth,
+      cellHeight,
+      -cellWidth * 0.5 * scale,
+      (sheet.top - baseline * sheet.height) * scale,
+      cellWidth * scale,
+      cellHeight * scale,
+    )
     if (c.braking) {
-      ctx.fillStyle = '#ff2d20cc'
-      const angle = yaw * 0.15
-      for (const side of [-1, 1]) {
-        ctx.beginPath()
-        ctx.ellipse(
-          (side * 0.245 - angle * 0.95) * width,
-          -width * (0.28 + angle * 0.063 * side),
-          0.145 * width,
-          0.026 * width,
-          -angle * 0.27,
-          0,
-          TAU,
-        )
-        ctx.fill()
+      ctx.beginPath()
+      for (const [a, b, c] of sheet.lights[i]) {
+        ctx.moveTo(a.x * width, a.y * width)
+        ctx.lineTo(b.x * width, b.y * width)
+        ctx.lineTo(c.x * width, c.y * width)
       }
+      ctx.lineCap = ctx.lineJoin = 'round'
+      ctx.lineWidth = width * 0.046
+      ctx.strokeStyle = '#ff251790'
+      ctx.stroke()
+      ctx.lineWidth = width * 0.014
+      ctx.strokeStyle = '#ffb598'
+      ctx.stroke()
     }
     ctx.restore()
     if ((wet && c.speed > 7) || (port && Math.abs(c.slip) > 0.1)) {
@@ -193,7 +197,7 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
       for (const side of [-1, 1])
         ctx.drawImage(
           cloud,
-          x + side * width * 0.43 - extent * 0.51,
+          tail + side * width * 0.43 - extent * 0.51,
           y - extent * 0.34,
           extent,
           extent * 0.76,
@@ -211,20 +215,20 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
     ctx.beginPath()
     ctx.rect(0, 0, w, h)
     ctx.clip()
-    const f = track.sample(c.s, c.x)
+    const { frame: f, heading, side: offset, back, yaw } = chase.view(track, c, clock, results)
     const portrait = results && w <= h
     const center = results && !portrait ? w * 0.746 : w * 0.5
     const area = portrait ? h * 0.52 : h
     const focal = Math.min(area * 0.97, w * 0.925)
     const horizon = area * 0.342
     const height = (area * 2.61) / focal
-    const sin = Math.sin(f.heading),
-      cos = Math.cos(f.heading)
+    const sin = Math.sin(heading),
+      cos = Math.cos(heading)
+    const skyAngle = coast ? heading + 0.41 * sin + 0.125 * Math.sin(2 * heading) : heading * 2
     ctx.fillStyle = base
     ctx.fillRect(0, 0, w, h)
     if (sky.width) {
-      const angle = coast ? f.heading + 0.41 * sin + 0.125 * Math.sin(2 * f.heading) : f.heading * 2
-      const u = mod(angle / TAU + (coast ? 0.408 : desert ? 0.555 : wet ? 0.5 : port ? 0.474 : 0.824), 1)
+      const u = mod(skyAngle / TAU + (coast ? 0.408 : desert ? 0.555 : wet ? 0.5 : port ? 0.474 : 0.824), 1)
       const period = (TAU * focal) / (coast ? 1.5 : 2)
       const panoramaH = Math.max(h * 1.02, period / 3)
       const origin = center - u * period
@@ -244,7 +248,7 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
     // Draw behind the ridges, bridge spans and cedars. All cells reuse the
     // same prepainted channels, including on a mid-race switch from WebGL.
     const strikeX = storm?.cloud
-      ? center + focal * Math.tan(strikeHeading(track, c, storm) - f.heading)
+      ? center + focal * Math.tan(strikeHeading(track, c, storm) - heading)
       : center
     if (bolts && storm?.cloud) {
       ctx.save()
@@ -272,16 +276,18 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
     }
     const project = (distance: number, x: number) => {
       const p = track.sample(c.s + distance, x)
-      const lateral = (p.x - f.x) * cos + (p.z - f.z) * sin
+      const lateral = offset + (p.x - f.x) * cos + (p.z - f.z) * sin
       // Project on the camera axis. On a hairpin the road curves out of
       // view well before an equal length of straight road would.
       const ahead = (p.x - f.x) * sin - (p.z - f.z) * cos
       const depth = distance > 0 ? Math.max(distance * 0.42, ahead) : ahead
-      const scale = focal / Math.max(2, 6.6 + depth)
+      const scale = focal / Math.max(2, back + depth)
       return {
         x: center + lateral * scale,
         y: horizon + (height - clamp(p.y - f.y - depth * f.slope, -6, 4)) * scale,
         scale,
+        heading: p.heading,
+        curve: p.curve,
       }
     }
     let end = Math.floor((c.s + (compact ? 152 : 192)) / 4) * 4
@@ -294,7 +300,7 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
       const distance = end - c.s
       if (far && distance <= 48 && end % 4 === 0) {
         // Distant rails must be behind the next bend's trees and cliffs.
-        paintEdges(ctx, rows, w, halfWidth, track.info, 'far')
+        paintEdges(ctx, rows, w, halfWidth, track.info, 'far', markers)
         rows = [{ ...last, s: end }]
         far = false
       }
@@ -411,9 +417,9 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
       end = start
       last = p
     }
-    const smooth = paintEdges(ctx, rows, w, halfWidth, track.info, compact ? 'compact' : 'near')
+    const smooth = paintEdges(ctx, rows, w, halfWidth, track.info, compact ? 'compact' : 'near', markers)
     if (coast) {
-      const sun = mod(-0.12 - (f.heading + 0.41 * sin + 0.125 * Math.sin(2 * f.heading)) / TAU + 0.5, 1) - 0.5
+      const sun = mod(-0.12 - skyAngle / TAU + 0.5, 1) - 0.5
       const sx = center + sun * focal * 4.19
       const ly = horizon - focal * 0.08
       const amber = ctx.createRadialGradient(sx, ly, 0, sx, ly, focal * 0.48)
@@ -462,10 +468,11 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
       .sort((a, b) => b.d - a.d)
     for (const { o, d } of visible) {
       const p = project(d, o.x)
-      drawCar(o, p.x, p.y, 2.36 * p.scale)
+      const ray = heading + Math.atan2(p.x - center, focal)
+      drawCar(o, p.x, p.y, 2.36 * p.scale, delta(p.heading + o.yaw + o.slip - ray, TAU))
     }
     const detail = cell.width * cell.height >= 0.5 ? driver(c.paint) : undefined
-    drawCar(c, center, area * 0.746, focal * 0.36, detail)
+    drawCar(c, center + (offset * focal) / back, area * 0.746, focal * 0.36, yaw, detail)
     if (wet) {
       if (storm?.cloud) {
         ctx.globalAlpha = storm.cloud

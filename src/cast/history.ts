@@ -12,7 +12,8 @@ export type TVStart = {
 // Store only proven Auto settings on the display. Even if Cast blocks
 // local storage, a repeat race in the same session can reuse its result.
 const day = 24 * 60 * 60 * 1000
-const keyFor = (race: Frame, seats: number) => `tv-start:1:${race.track}:${race.mode}:${seats}`
+// Remeasure after the low-resolution 3D changes, including cached Light starts.
+const keyFor = (race: Frame, seats: number) => `tv-start:2:${race.track}:${race.mode}:${seats}`
 export class TVHistory {
   private saved = new Map<string, TVStart>()
 

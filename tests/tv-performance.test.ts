@@ -108,6 +108,32 @@ test('a single stall is tolerated, sustained misses reduce size before dropping 
   assert.equal(active.tv.size.height, 360)
   assert.deepEqual(active.run(15), ['fallback'])
 })
+test('Auto holds steady 24 fps 3D at 360p without confusing it with upgrade headroom', () => {
+  const { tv, run } = trial()
+  assert.deepEqual(run(24, 10), ['resize', 'resize'])
+  assert.deepEqual(tv.proven, { width: 640, height: 360 })
+  assert.deepEqual(tv.stats, { fps: 24, updates: 20, view: '3D' })
+  assert.deepEqual(run(30, 5), ['resize'])
+  assert.equal(tv.size.height, 540)
+  assert.deepEqual(trial().run(19, 3), ['resize', 'resize', 'fallback'])
+})
+
+test('Auto distinguishes 24 fps on a 60 Hz panel from repeated hitches with the same average', () => {
+  const start = { width: 640, height: 360 }
+  for (const stable of [true, false]) {
+    const { tv, stall } = trial({ start })
+    const changes = []
+    for (let i = 0; i < 72; i++) {
+      const gap = stable ? (i % 2 ? 50 : 100 / 3) : (i % 3 ? 25 : 75)
+      const action = stall(gap)
+      if (action) changes.push(action)
+    }
+    assert.equal(tv.stats?.fps, 24)
+    assert.deepEqual(changes, stable ? [] : ['fallback'])
+    assert.deepEqual(tv.proven, stable ? start : undefined)
+  }
+})
+
 test('Light recovers after a short overload and never drops below its minimum', () => {
   const { tv, run } = trial({ webgl: false })
   assert.deepEqual(run(12, 4), ['resize', 'resize'])

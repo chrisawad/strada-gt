@@ -465,6 +465,38 @@ async function timedReceiver(page: Page, disable3D: boolean) {
   await send(page, { type: 'hello' })
 }
 
+test('Hakone keeps steady 24 fps in Auto and reduces rain per view at 360p', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 360 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error' && /shader|webgl/i.test(m.text())) errors.push(m.text())
+  })
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype
+    const draw = gl.drawElementsInstanced
+    const counts = new Set<number>()
+    ;(window as any).instances = counts
+    gl.drawElementsInstanced = function (...args) {
+      counts.add(args[4])
+      return draw.apply(this, args)
+    }
+  })
+  await timedReceiver(page, false)
+  const race: Frame = { ...frame(1, 1), mode: 'Race', track: 'hakone' }
+  await send(page, { type: 'raceState', snapshot: race, graphics: 'Auto' })
+  await page.waitForFunction(() => document.querySelector<HTMLElement>('#screen')?.dataset.view === '3d',
+    null, { polling: 50 })
+  const { stats, instances } = await page.evaluate((race) => ({
+    stats: (window as any).framesAt(24, 54, race, 'Auto'),
+    instances: Array.from((window as any).instances),
+  }), race)
+  expect(stats).toMatchObject({ view: '3D', fps: 24, picture: { width: 640, height: 360 } })
+  expect(instances).toEqual(expect.arrayContaining([880, 14]))
+  expect(errors).toEqual([])
+})
+
 test('Auto learns only a sustained slowdown on this track and 3D can override it', async ({ page }) => {
   await page.setViewportSize({ width: 1918, height: 1078 })
   await timedReceiver(page, false)

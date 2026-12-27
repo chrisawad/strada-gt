@@ -1,7 +1,7 @@
 import { mod } from '../game/math.ts'
 import type { Circuit } from '../game/tracks.ts'
 
-type Row = { x: number; y: number; scale: number; s: number }
+type Row = { x: number; y: number; scale: number; s: number; curve: number }
 
 export function paintEdges(
   ctx: CanvasRenderingContext2D,
@@ -10,6 +10,7 @@ export function paintEdges(
   halfWidth: number,
   circuit: Circuit,
   detail: 'far' | 'compact' | 'near',
+  markers: HTMLCanvasElement[],
 ) {
   const desert = circuit.id === 'canyon',
     coast = circuit.id === 'riviera',
@@ -66,6 +67,18 @@ export function paintEdges(
   const metal = port ? '#544f76' : wet ? '#454858' : '#625b57'
   const shine = wet ? '#adbbcf' : coast ? '#ffe7c5' : '#dfdfdc'
   const curb = wet ? '#afbccd' : '#eee9de'
+  // Fixed world stations line the outside of the bend. Draw the far set
+  // before the nearer scenery, so they can disappear behind the next hill.
+  for (const p of rows) {
+    if (p.s % 16 || Math.abs(p.curve) < 0.006) continue
+    const side = -Math.sign(p.curve)
+    const size = 1.92 * p.scale
+    const x = p.x + side * (edge + 0.49) * p.scale
+    if (x < -size || x > w + size) continue
+    ctx.fillStyle = metal
+    ctx.fillRect(x - 0.055 * p.scale, p.y - 1.42 * p.scale, 0.11 * p.scale, 1.42 * p.scale)
+    ctx.drawImage(markers[side < 0 ? 0 : 1], x - size / 2, p.y - 3.21 * p.scale, size, size)
+  }
   for (const d of [-1, 1]) {
     const xf = d * halfWidth
     const rail = edge * d

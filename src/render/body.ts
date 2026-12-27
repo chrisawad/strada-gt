@@ -63,6 +63,10 @@ const ring = (u: number) => [Math.cos(u * TAU), Math.sin(u * TAU)]
 
 export function bodyGeometry(detail: boolean, distant = false) {
   const m = new MeshBuilder()
+  // Preserve the shell, arches and canopy. Subdivide the smaller panels
+  // less finely for TV opponents and the 360p player model.
+  const steps = (n: number) => distant && n > 2 ? Math.ceil(n * 0.55) : n
+  const panel: MeshBuilder['panel'] = (cols, rows, ...args) => m.panel(steps(cols), steps(rows), ...args)
   const lat = detail ? 19 : distant ? 5 : 9,
     lon = detail ? 87 : distant ? 24 : 36
   const zAt = (v: number) => mix(-2.33, 2.235, v)
@@ -182,7 +186,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
       dark,
       carbon,
     )
-    m.panel(
+    panel(
       detail ? 16 : 8,
       7,
       (u, v) => {
@@ -197,7 +201,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
       white,
       paint,
     )
-    m.panel(
+    panel(
       12,
       2,
       (u, v) => {
@@ -228,7 +232,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
   }
   m.panel(lat * 2, detail ? 49 : 20, (u, v) => canopy(mix(-1.252, 1.921, v), u * 2 - 1), white, paint)
   for (const s of [-1, 1]) {
-    m.panel(
+    panel(
       9,
       24,
       (u, v) => {
@@ -239,7 +243,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
       0x243444,
       glass,
     )
-    m.panel(
+    panel(
       3,
       12,
       (u, v) => {
@@ -250,10 +254,10 @@ export function bodyGeometry(detail: boolean, distant = false) {
       white,
       paint,
     )
-    m.panel(2, 12, (u, v) => canopy(mix(-1.16, -0.252, v), s * (0.79 + 0.07 * u), 0.009), white, paint)
+    panel(2, 12, (u, v) => canopy(mix(-1.16, -0.252, v), s * (0.79 + 0.07 * u), 0.009), white, paint)
   }
-  m.panel(lat * 2, 12, (u, v) => canopy(mix(-1.16, -0.273, v), (u * 2 - 1) * 0.795, 0.007), 0x26405a, glass)
-  m.panel(
+  panel(lat * 2, 12, (u, v) => canopy(mix(-1.16, -0.273, v), (u * 2 - 1) * 0.795, 0.007), 0x26405a, glass)
+  panel(
     lat * 2,
     17,
     (u, v) => canopy(mix(0.401, 1.776, v), (u * 2 - 1) * (0.796 - v * 0.089), 0.009),
@@ -262,10 +266,10 @@ export function bodyGeometry(detail: boolean, distant = false) {
   )
   for (let i = 0; i < 6; i++) {
     const z = 1.16 + i * 0.115
-    m.panel(lat, 2, (u, v) => canopy(z + 0.071 * v, (u * 2 - 1) * 0.695, 0.026 + v * 0.012), 0x151820, carbon)
+    panel(lat, 2, (u, v) => canopy(z + 0.071 * v, (u * 2 - 1) * 0.695, 0.026 + v * 0.012), 0x151820, carbon)
   }
   // Front splitter, intakes and a pair of swept DRL strips.
-  m.panel(
+  panel(
     24,
     4,
     (u, v) => {
@@ -275,7 +279,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
     white,
     paint,
   )
-  m.panel(
+  panel(
     32,
     5,
     (u, v) => {
@@ -285,7 +289,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
     dark,
     carbon,
   )
-  m.panel(
+  panel(
     32,
     4,
     (u, v) => {
@@ -295,7 +299,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
     dark,
     carbon,
   )
-  m.panel(
+  panel(
     22,
     6,
     (u, v) => {
@@ -306,7 +310,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
     grille,
   )
   for (const s of [-1, 1]) {
-    m.panel(
+    panel(
       9,
       5,
       (u, v) => {
@@ -316,7 +320,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
       black,
       grille,
     )
-    m.panel(
+    panel(
       12,
       3,
       (u, v) => {
@@ -325,7 +329,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
       0x171717,
       grille,
     )
-    m.panel(
+    panel(
       5,
       6,
       (u, v) => {
@@ -336,7 +340,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
       black,
       glass,
     )
-    m.panel(
+    panel(
       5,
       3,
       (u, v) => {
@@ -349,7 +353,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
     )
   }
   // Rounded rear deck, inset full-width lamp housing and sculpted diffuser.
-  m.panel(
+  panel(
     lat * 3,
     detail ? 24 : 13,
     (u, v) => {
@@ -360,7 +364,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
     white,
     paint,
   )
-  m.panel(
+  panel(
     lat * 3,
     4,
     (u, v) => {
@@ -370,7 +374,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
     black,
     trim,
   )
-  m.panel(
+  panel(
     lat * 3,
     4,
     (u, v) => {
@@ -382,7 +386,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
     paint,
   )
   for (const s of [-1, 1]) {
-    m.panel(
+    panel(
       lat,
       5,
       (u, v) => {
@@ -392,7 +396,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
       0x680004,
       lamp,
     )
-    m.panel(
+    panel(
       lat,
       3,
       (u, v) => {
@@ -403,7 +407,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
       0xff2415,
       led,
     )
-    m.panel(
+    panel(
       12,
       9,
       (u, v) => {
@@ -413,7 +417,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
       0x0c1015,
       grille,
     )
-    m.panel(
+    panel(
       lat,
       3,
       (u, v) => {
@@ -424,7 +428,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
       paint,
     )
   }
-  m.panel(
+  panel(
     lat * 3,
     4,
     (u, v) => {
@@ -445,7 +449,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
   m.box([0, 0.654, 2.267], [0.439, 0.009, 0.014], 0x7e8792, chrome)
   for (const s of [-1, 1]) {
     const tail = tailZ(0.408, 0.323)
-    m.panel(
+    panel(
       detail ? 24 : 12,
       3,
       (u, v) => {
@@ -456,7 +460,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
       0xa8a196,
       chrome,
     )
-    m.panel(
+    panel(
       detail ? 36 : 18,
       6,
       (u, v) => {
@@ -467,7 +471,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
       0xdbe0e4,
       chrome,
     )
-    m.panel(
+    panel(
       detail ? 24 : 12,
       1,
       (u, v) => {
@@ -477,7 +481,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
       0x343335,
       diffuser,
     )
-    m.panel(
+    panel(
       detail ? 24 : 12,
       1,
       (u, v) => {
@@ -500,7 +504,7 @@ export function bodyGeometry(detail: boolean, distant = false) {
       carbon,
     )
   }
-  m.panel(
+  panel(
     lat * 2,
     12,
     (u, v) => {
@@ -511,12 +515,36 @@ export function bodyGeometry(detail: boolean, distant = false) {
     0x242326,
     carbon,
   )
+  if (distant) {
+    // The low-detail wheels are rotationally symmetric. Bake them into the
+    // body so each rival needs one opaque draw instead of five.
+    for (const side of [-1, 1])
+      for (const z of [-1.355, 1.365]) {
+        const strip = (a: number, b: number, x: number, x2: number, color: number, kind: number) => {
+          m.panel(
+            12,
+            1,
+            (u, v) => {
+              const [c, s] = ring(u)
+              const r = mix(a, b, v)
+              return [side * ((z > 0 ? 0.907 : 0.856) + mix(x, x2, v)), 0.354 + c * r, z + s * r]
+            },
+            color,
+            kind,
+          )
+        }
+        strip(0.35, 0.35, -0.14, 0.125, 0x111214, tire)
+        strip(0.35, 0.266, 0.125, 0.155, 0x17181b, tire)
+        strip(0.266, 0.239, 0.155, 0.155, 0x9da2a8, chrome)
+        strip(0.239, 0, 0.155, 0.146, 0x30343b, trim)
+      }
+  }
   return m.build()
 }
 
-export function wheelGeometry(detailed: boolean, distant = false) {
+export function wheelGeometry(detailed: boolean) {
   const m = new MeshBuilder()
-  const segments = detailed ? 40 : distant ? 12 : 22
+  const segments = detailed ? 40 : 22
   const strip = (a: number, b: number, x: number, x2: number, color: number, kind: number) => {
     m.panel(
       segments,
@@ -531,14 +559,6 @@ export function wheelGeometry(detailed: boolean, distant = false) {
     )
   }
   strip(0.35, 0.35, -0.14, 0.125, 0x111214, tire)
-  if (distant) {
-    // A rival's spinning rim occupies a handful of pixels on a TV. Keep
-    // the tyre and its highlight without machining each spoke and bolt.
-    strip(0.35, 0.266, 0.125, 0.155, 0x17181b, tire)
-    strip(0.266, 0.239, 0.155, 0.155, 0x9da2a8, chrome)
-    strip(0.239, 0, 0.155, 0.146, 0x30343b, trim)
-    return m.build()
-  }
   strip(0.35, 0.331, 0.125, 0.15, 0x242426, tire)
   strip(0.331, 0.266, 0.15, 0.156, 0x121316, tire)
   strip(0.266, 0.258, 0.156, 0.158, 0xb1bac5, chrome)

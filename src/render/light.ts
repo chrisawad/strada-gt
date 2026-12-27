@@ -35,6 +35,8 @@ export function setupLight(id: CircuitId, art: Art) {
     shadowCount: { value: 0 },
     motion: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
     lamps: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
+    lampGrid: { value: new THREE.Vector4() },
+    simpleTV: { value: 0 },
     reflecting: { value: 0 },
     reflection: { value: null as THREE.Texture | null },
     reflectionMatrix: { value: new THREE.Matrix4() },
@@ -60,6 +62,11 @@ const int sceneId = TV_CIRCUIT;
 uniform int sceneId;
 #endif
 uniform float clock;
+#ifdef TV_CIRCUIT
+uniform int simpleTV;
+#else
+const int simpleTV = 0;
+#endif
 vec3 sky(vec3 ray){
   float heading=atan(ray.x,-ray.z);
   // Preserve the aspect ratio of distant ridges in the driving field of

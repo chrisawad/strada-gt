@@ -26,6 +26,7 @@ export function roadSurface(track: Track, art: Art, light: Lighting, tv = false)
     uniform int shadowCount;
     uniform vec4 motion[6];
     uniform vec3 lamps[8];
+    uniform vec4 lampGrid;
     uniform int reflecting;
     uniform mat4 reflectionMatrix;
     uniform sampler2D reflection;
@@ -83,7 +84,7 @@ export function roadSurface(track: Track, art: Art, light: Lighting, tv = false)
       vec2 noise=texture2D(asphalt,p*.68).rg-vec2(.31);
       noise.y+=texture2D(asphalt,p*.4+vec2(.6,.7)).g-.31;
       float rings=0.;
-      if(wet&&dist<24.){
+      if(simpleTV==0 && wet && dist<24.){
         vec2 cell=p*1.15;
         float seed=fract(sin(dot(floor(cell),vec2(44.1,73.9)))*4729.);
         float age=fract(clock*1.8+seed);
@@ -122,7 +123,19 @@ export function roadSurface(track: Track, art: Art, light: Lighting, tv = false)
         c+=rings*.059*(.2+puddle);
         if(dist<62.){
           float pool=0.;
-          for(int j=0;j<8;j++)pool+=streak(lamps[j],n,jitter);
+          if(simpleTV==1){
+            // Both lamp rows share the same height and spacing. Find the
+            // nearest highlight in road coordinates, including at lap wrap.
+            float t=lampGrid.z, spacing=lampGrid.w;
+            float ahead=mod(tex.y-lampGrid.x+lapLength*.5,lapLength)-lapLength*.5;
+            float along=(mod(ahead/t+lampGrid.x,spacing)-.5*spacing)*t;
+            float side=abs(tex.x-(1.-t)*lampGrid.y+jitter)-t*(halfWidth-.65);
+            vec2 q=vec2(side,along)/vec2(.12+.017*dist,.82+.084*dist);
+            pool=1./(1.+dot(q,q));
+            pool*=sqrt(pool)*(1.-smoothstep(24.,38.,dist));
+          }else{
+            for(int j=0;j<8;j++)pool+=streak(lamps[j],n,jitter);
+          }
           c+=vec3(.93,.48,.103)*pool*rough*(1.-smoothstep(41.,62.,dist));
         }
       }else{
@@ -146,10 +159,16 @@ export function roadSurface(track: Track, art: Art, light: Lighting, tv = false)
           float lateral=dot(d,car.zw);
           if(behind>-.25&&behind<10.){
             vec3 data=motion[j].xyz;
-            vec2 center=car.xy+rear*2.23;
-            vec2 a=center+car.zw*.63, b=center-car.zw*.63;
-            float h=data.x+.76-2.23*motion[j].w;
-            float brake=streak(vec3(a.x,h,a.y),n,jitter)+streak(vec3(b.x,h,b.y),n,jitter);
+            float brake;
+            if(simpleTV==1){
+              vec2 q=vec2(abs(lateral+jitter)-.57,behind-.9)/vec2(.14+.009*dist,1.5+.04*dist);
+              brake=1./(1.+dot(q,q));
+            }else{
+              vec2 center=car.xy+rear*2.23;
+              vec2 a=center+car.zw*.63, b=center-car.zw*.63;
+              float h=data.x+.76-2.23*motion[j].w;
+              brake=streak(vec3(a.x,h,a.y),n,jitter)+streak(vec3(b.x,h,b.y),n,jitter);
+            }
             c+=vec3(1.,.018,.006)*brake*(.54+.58*data.z)*rough*(wet?1.:.42)*(1.-smoothstep(4.,10.,behind));
           }
           if(behind< -4.5){
@@ -216,7 +235,8 @@ export function roadSurface(track: Track, art: Art, light: Lighting, tv = false)
       if(sceneId==1)paint=mix(paint,shoulder,.45*smoothstep(-.69,.91,edge+grit*3.));
       vec3 n=normalize(N);
       if(n.y<0.) n=-n;
-      float shade=distanceToEye<103.?movingShadow(n):0.;
+      // Night and rain still have the contact shadow under each car.
+      float shade=(simpleTV==0 || sceneId<3) && distanceToEye<103.?movingShadow(n):0.;
       float lit=sunlight(world+n*.09)*(1.-shade);
       vec3 ref=reflect(dir,n);
       float spec=pow(max(dot(ref,sunDir),0.),11.);

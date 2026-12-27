@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Track } from '../game/tracks.ts'
 import { evening } from './night.ts'
+import { chevron } from './chevron.ts'
 import { TAU } from '../game/math.ts'
 import { canvasMap, meshData, MeshBuilder, tileScenery, type XYZ } from './art.ts'
 import { lighting, type Lighting } from './light.ts'
@@ -32,26 +33,8 @@ function signage() {
     caption('STRADA', 910, 135, 187, '#ffffff', 1.24)
     caption('GT', 1533, 135, 187, yellow, 1.2)
     rect(0, 250, 2048, 6, yellow)
-    for (let i = 0; i < 2; i++) {
-      ctx.save()
-      ctx.translate(i * 256 + 128, 384)
-      ctx.scale(i === 0 ? 1 : -1, 1)
-      rect(-128, -128, 256, 256, yellow)
-      rect(-116, -116, 232, 232, '#121519')
-      ctx.fillStyle = yellow
-      ctx.beginPath()
-      for (const [x, y] of [
-        [-88, -107],
-        [-5, -107],
-        [94, 0],
-        [-5, 107],
-        [-88, 107],
-        [7, 0],
-      ])
-        ctx.lineTo(x, y)
-      ctx.fill()
-      ctx.restore()
-    }
+    ctx.drawImage(chevron(true), 0, 256)
+    ctx.drawImage(chevron(false), 256, 256)
     ;[50, 100, 150].forEach((n, i) => {
       const x = 512 + i * 384
       rect(x, 256, 384, 256, '#0f1422')
@@ -73,7 +56,7 @@ function signage() {
   })
 }
 
-export function fixtures(track: Track, light: Lighting) {
+export function fixtures(track: Track, light: Lighting, tv = false) {
   const group = new THREE.Group()
   const solid = new MeshBuilder()
   if (track.info.id === 'hakone' || track.info.id === 'harbor') group.add(evening(track, solid, light))
@@ -125,6 +108,9 @@ export function fixtures(track: Track, light: Lighting) {
     solid.box([f.x, f.y + y, f.z], [w, h, d], tone, kind, f.heading, -f.slope)
   }
   const rail = width + 1.96
+  // The lit port wall stands in front of the steel rail, including the
+  // posts and reflectors. Keep the turn boards above it.
+  const wall = tv && track.info.id === 'harbor'
   const n = Math.round(track.length / 3.85)
   for (const side of [-1, 1]) {
     const guard = (s: number, dx: number, y: number): XYZ => {
@@ -140,6 +126,7 @@ export function fixtures(track: Track, light: Lighting) {
       [-0.065, 0.765, 0xaaaaaa],
       [0.07, 0.78, 0xe5e2df],
     ]
+    if (tv) profile.splice(2, 2)
     const quay = track.info.id === 'riviera' && side === -1
     for (let i = 0; i < n; i++) {
       const s = (i * track.length) / n,
@@ -155,7 +142,7 @@ export function fixtures(track: Track, light: Lighting) {
           0xe3d6be,
         )
         box(s, rail * side, 0.78, 0.5, 0.19, 0.26, 0xddd4c6)
-      } else {
+      } else if (!wall) {
         for (let j = 1; j < profile.length; j++) {
           const [a, y] = profile[j - 1],
             [b, h, color] = profile[j]
@@ -163,7 +150,7 @@ export function fixtures(track: Track, light: Lighting) {
         }
         box(s, (rail + 0.08) * side, 0.26, 0.16, 0.99, 0.17, 0x65686b, 1)
       }
-      if (i % 3 === 0) {
+      if (!wall && i % 3 === 0) {
         box(s, rail * side, 0.91, 0.13, 0.35, 0.12, 0xdfdbcb)
         box(s - 0.066, rail * side, 0.97, 0.11, 0.11, 0.034, side === 1 ? 0xfc5321 : 0xffdf9e, 3)
       }
@@ -255,6 +242,7 @@ export function fixtures(track: Track, light: Lighting) {
     board(i, x, 1.03, 7.4, 1.72, 6 + (k % 4), angle)
   }
   const material = new THREE.ShaderMaterial({
+    defines: tv ? { TV_CIRCUIT: light.sceneId.value } : {},
     uniforms: light,
     side: THREE.DoubleSide,
     vertexShader: `
@@ -276,7 +264,7 @@ export function fixtures(track: Track, light: Lighting) {
       if(styleId>.5&&styleId<1.5){
         vec3 ref=reflect(ray,n);
         c+=sunColor*shadow*(.45*pow(max(0.,dot(ref,sunDir)),12.)+.056);
-        c=mix(c,sky(ref),.13);
+        c=mix(c,simpleTV==1?hazeColor:sky(ref),.13);
       }
       if(styleId>1.5&&styleId<2.5){
         float y=world.y*3.6, x=(world.x+world.z)*1.8+floor(y)*.5;
@@ -303,6 +291,7 @@ export function fixtures(track: Track, light: Lighting) {
   const signs = new THREE.Mesh(
     meshData(screens, coords, ids),
     new THREE.ShaderMaterial({
+      defines: tv ? { TV_CIRCUIT: light.sceneId.value } : {},
       uniforms: { ...light, signs: { value: signage() } },
       side: THREE.DoubleSide,
       vertexShader: `

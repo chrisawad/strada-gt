@@ -19,7 +19,8 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean,
   const area = new THREE.Group()
   const { west, east, north, south } = track.bounds
   const border = riviera ? 76 : 136
-  const cell = low ? 4 : 2.65
+  // The quay is nearly flat and has no rocks, banks of foliage or cliffs.
+  const cell = tv && port ? 8 : low ? 4 : 2.65
   const x0 = west - border,
     z0 = north - border
   const cols = Math.ceil((east + border - x0) / cell),
@@ -170,7 +171,8 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean,
       color*=.89+.15*tex.y;
       vec3 ray=normalize(d);
       color=atmosphere(color,ray,length(d));
-      if(sceneId!=0 && length(d)>355.)color=mix(color,sky(ray),smoothstep(355.,670.,length(d)));
+      vec2 fog=sceneId==3 && simpleTV==1 ? vec2(220.,375.) : vec2(355.,670.);
+      if(sceneId!=0 && length(d)>fog.x)color=mix(color,sky(ray),smoothstep(fog.x,fog.y,length(d)));
       gl_FragColor=vec4(color,1.);
     }`,
     }),
@@ -351,15 +353,15 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean,
         })
       }
   }
-  if (art.leaves) area.add(plants(trees, art.leaves, false, light))
-  area.add(plants(brush, art.shrubs, true, light))
+  if (art.leaves) area.add(plants(trees, art.leaves, false, light, tv))
+  area.add(plants(brush, art.shrubs, true, light, tv))
   if (!wet) area.add(landmarks(track, art, light, terrainAt))
   return area
 }
 
 type Plant = { x: number; y: number; z: number; h: number; type: number }
 
-function plants(items: Plant[], map: THREE.Texture, shrubs: boolean, light: Lighting) {
+function plants(items: Plant[], map: THREE.Texture, shrubs: boolean, light: Lighting, tv: boolean) {
   const g = new THREE.InstancedBufferGeometry()
   const base = new THREE.PlaneGeometry(1, 1)
   g.setAttribute('position', base.getAttribute('position'))
@@ -397,7 +399,8 @@ function plants(items: Plant[], map: THREE.Texture, shrubs: boolean, light: Ligh
     g,
     new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
-      uniforms: { ...light, atlas: { value: map }, range: { value: shrubs ? 155 : 440 } },
+      defines: tv ? { TV_CIRCUIT: light.sceneId.value } : {},
+      uniforms: { ...light, atlas: { value: map }, range: { value: shrubs ? 155 : tv && light.sceneId.value === 3 ? 320 : 440 } },
       vertexShader: `
     attribute vec3 anchor,dims; attribute vec4 tile;
     varying vec2 tc; varying vec3 world; varying float tint; varying vec2 cell;
@@ -430,7 +433,7 @@ function plants(items: Plant[], map: THREE.Texture, shrubs: boolean, light: Ligh
       if(baking==1){gl_FragColor=vec4(1.);return;}
       vec3 c=tex.rgb*tint;
       c*=sceneId==3?vec3(.39,.69,.78):sceneId==0?vec3(.94,.77,.65):vec3(1.05,.98,.94);
-      c*=.79+.23*sunlight(world+sunDir*1.2);
+      c*=simpleTV==1 && sceneId==3 ? .92 : .79+.23*sunlight(world+sunDir*1.2);
       gl_FragColor=vec4(atmosphere(c,normalize(d),length(d)),1.);
     }`,
     }),

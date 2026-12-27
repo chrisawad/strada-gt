@@ -49,7 +49,7 @@ void main(){
   vec3 ray=normalize(d);
   vec3 n=normalize(N);
   if(dot(n,ray)>0.)n=-n;
-  if(sceneId==3 && (styleId<.5 || (styleId>1.5 && styleId<2.5)) && length(d)<12.){
+  if(simpleTV==0 && sceneId==3 && (styleId<.5 || (styleId>1.5 && styleId<2.5)) && length(d)<12.){
     // Beads are fixed to the body panels, rather than to the camera.
     vec2 uv=(local.xz+local.y*vec2(.38,.81))*76.;
     vec2 id=floor(uv);
@@ -143,7 +143,7 @@ export function carKit(detail: boolean, distant = false) {
     ctx.fillStyle = g
     ctx.fillRect(0, 0, 64, 64)
   })
-  return { body: bodyGeometry(detail, distant), wheel: wheelGeometry(detail, distant), badge, glow }
+  return { body: bodyGeometry(detail, distant), wheel: distant ? null : wheelGeometry(detail), badge, glow }
 }
 
 export function vehicle(light: Lighting, kit: ReturnType<typeof carKit>, tv = false) {
@@ -166,6 +166,7 @@ export function vehicle(light: Lighting, kit: ReturnType<typeof carKit>, tv = fa
   const wheels: THREE.Mesh[] = []
   for (const side of [-1, 1])
     for (const z of [-1.355, 1.365]) {
+      if (!kit.wheel) continue
       const w = new THREE.Mesh(kit.wheel, material)
       if (tv) w.renderOrder = -2
       w.position.set(side * (z > 0 ? 0.907 : 0.856), 0.354, z)
@@ -229,6 +230,7 @@ export function vehicle(light: Lighting, kit: ReturnType<typeof carKit>, tv = fa
     fade.value = opacity
     lamps.opacity = (c.braking ? 1 : light.sceneId.value >= 3 ? 0.73 : 0.34) * opacity
     for (const w of wheels) {
+      if (!w.visible) continue
       w.rotation.order = 'YXZ'
       w.rotation.y = w.position.z < 0 ? -c.steer * 0.23 + c.slip : 0
       w.rotation.x = -c.s / 0.35
@@ -236,7 +238,10 @@ export function vehicle(light: Lighting, kit: ReturnType<typeof carKit>, tv = fa
   }
   function useGeometry(source: ReturnType<typeof carKit>) {
     model.geometry = source.body
-    for (const wheel of wheels) wheel.geometry = source.wheel
+    for (const wheel of wheels) {
+      wheel.visible = !!source.wheel
+      if (source.wheel) wheel.geometry = source.wheel
+    }
   }
   return { group, set, useGeometry }
 }
