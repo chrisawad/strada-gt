@@ -89,6 +89,7 @@ test('the game sends only display frames to Cast, resumes its own session and st
   const errors: string[] = []
   const frames: Frame[] = []
   let dropped = false
+  let lostConfirmation: number | undefined
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await display.route('https://www.gstatic.com/cast/sdk/libs/caf_receiver/**', (r) =>
     r.fulfill({ contentType: 'application/javascript', body: sdk }),
@@ -113,11 +114,18 @@ test('the game sends only display frames to Cast, resumes its own session and st
       if (validFrame(msg.snapshot)) frames.push(msg.snapshot)
       else errors.push('unexpected fields')
     }
-    return display.evaluate((value) => {
+    const reply = await display.evaluate((value) => {
       const tv = window as any
       tv.feed({ ...value, sessionId: 'test-device', sequenceNumber: 7 })
       return tv.answers.pop()
     }, msg)
+    // Lose one reply after the receiver has accepted the picture. The
+    // sender must safely retry that same revision, even on a slow TV.
+    if (lostConfirmation === undefined && reply?.stradaGT && frames.length) {
+      lostConfirmation = reply.stradaGT
+      return
+    }
+    return reply
   })
   await page.exposeFunction('displayOff', () => display.evaluate(() => (window as any).leave()))
   await page.route('https://www.gstatic.com/cv/js/sender/**', (r) =>
@@ -134,6 +142,8 @@ test('the game sends only display frames to Cast, resumes its own session and st
   await click('Choose TV')
   await expect(page.getByText(/Your TV is ready/)).toBeVisible()
   expect(dropped).toBe(true)
+  expect(lostConfirmation).toBeDefined()
+  expect(frames.filter((v) => v.revision === lostConfirmation).length).toBeGreaterThan(1)
   await click('Continue')
   expect(await page.evaluate(() => (window as any).castOptions)).toMatchObject({
     receiverApplicationId: process.env.VITE_CAST_APP_ID || expect.stringMatching(/^[a-f0-9]{8}$/i),
@@ -155,7 +165,14 @@ test('the game sends only display frames to Cast, resumes its own session and st
   await click('Stop casting')
   await expect(display.locator('h1')).toContainText('Waiting')
   expect(errors).toEqual([])
-  expect(frames.every((v, i) => i === 0 || v.revision > frames[i - 1].revision)).toBeTruthy()
+  // Only an exact retransmission can reuse a revision. Distinct pictures
+  // must always advance the sequence, including across a phone reload.
+  let last: Frame | undefined
+  for (const frame of frames) {
+    if (last?.revision === frame.revision) expect(frame).toEqual(last)
+    else expect(frame.revision).toBeGreaterThan(last?.revision ?? 0)
+    last = frame
+  }
   await display.close()
 })
 
@@ -234,6 +251,8 @@ for (const light of [false, true]) {
       await expect(page.locator('#screen')).toHaveAttribute('data-view', light ? 'light' : '3d')
       await expect(page.locator('.driver b')).toHaveText(['Ari', 'Leo'])
       await expect(page.locator('.speed')).toHaveText(['144 km/h', '162 km/h'])
+      // A delayed retry cannot replace an already accepted picture.
+      await send(page, { type: 'raceState', snapshot: frame(4, 2) })
       await send(page, frame(3, 1))
       await send(page, frame(3, 3), 'b')
       await send(page, { ...frame(3, 3), code: 'private' })
