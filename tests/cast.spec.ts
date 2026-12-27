@@ -254,6 +254,8 @@ for (const light of [false, true]) {
       await expect(page.locator('#screen')).toHaveAttribute('data-view', light ? 'light' : '3d')
       await expect(page.locator('.driver b')).toHaveText(['Ari', 'Leo'])
       await expect(page.locator('.speed')).toHaveText(['144 km/h', '162 km/h'])
+      await expect(page.locator('.seat .needle')).toHaveCount(2)
+      await expect(page.locator('.seat .gear')).toHaveCount(0)
       // A delayed retry cannot replace an already accepted picture.
       await send(page, { type: 'raceState', snapshot: frame(4, 2) })
       await send(page, frame(3, 1))
@@ -263,8 +265,13 @@ for (const light of [false, true]) {
       await expect(page.locator('.seat')).toHaveCount(2)
       if (process.env.SAVE_CAST)
         await page.screenshot({ path: 'screenshots/tv-' + (light ? 'light' : '3d') + '.jpg', quality: 92 })
+      await send(page, { ...frame(2, 3), units: 'mph' })
+      await expect(page.locator('.speed')).toHaveText(['89 mph', '101 mph'])
+      await expect(page.locator('.seat .dial svg text').last()).toHaveText('200')
       await send(page, frame(6, 4))
       await expect(page.locator('.driver b')).toHaveText(['Ari', 'Leo', 'Max', 'Eva', 'Lin', 'Jay'])
+      await expect(page.locator('.seat .needle')).toHaveCount(0)
+      await expect(page.locator('.seat > .speed')).toHaveCount(6)
       const five = frame(6, 5)
       five.cars.splice(2, 1)
       // Check the change in one task. Between animation frames slow TV hardware

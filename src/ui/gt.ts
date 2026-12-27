@@ -1,0 +1,3 @@
+// Shared vector badge in the wordmark and the instrument face.
+export const gtPath =
+  'M336 0H373L369 11H341L338 14V30L341 33H357V27H346V18H371V43H332L324 35V9ZM376 0H420V11H405V43H391V11H376Z'

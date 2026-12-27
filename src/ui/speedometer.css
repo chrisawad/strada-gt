@@ -1,0 +1,196 @@
+/* The diameter is one em, set by the race layout or the Cast seat. */
+.dial {
+  position: absolute;
+  width: 1em;
+  height: 1em;
+  pointer-events: none;
+  container: gauge / inline-size;
+  border-radius: 50%;
+  color: white;
+  text-shadow: none;
+  line-height: 1;
+  background: #565c63;
+  background: conic-gradient(
+    from 208deg,
+    #40454b,
+    #121519 13%,
+    #80868c 22%,
+    #fcffff 29%,
+    #83898f 34%,
+    #33363c 45%,
+    #07090c 55%,
+    #636973 64%,
+    #eaf0f7 70%,
+    #575d65 75%,
+    #15171a 86%,
+    #6e747a 96%,
+    #40454b
+  );
+  box-shadow:
+    0 0 0 0.005em #030608,
+    0 0.025em 0.065em #0009,
+    inset 0 0.003em 0.005em #ffffffb0,
+    inset 0 -0.007em 0.008em #000c;
+}
+.dial::before,
+.dial::after {
+  content: '';
+  position: absolute;
+  inset: 2.5%;
+  border-radius: 50%;
+}
+.dial::before {
+  background:
+    radial-gradient(
+      circle,
+      transparent 54%,
+      #090d12ad 61%,
+      #1f252d 66%,
+      #030507 67%,
+      #30343b 68%,
+      #070709 70%
+    ),
+    repeating-radial-gradient(circle, #a7bce305 0 0.002em, transparent 0.003em 0.006em),
+    radial-gradient(circle at 45% 36%, #252b33, #0d1116 45%, #050608 68%);
+  box-shadow:
+    inset 0 0.027em 0.04em #000,
+    inset 0 -0.005em 0.006em #fff6,
+    0 0 0 0.003em #020304;
+}
+.dial::after {
+  background:
+    radial-gradient(ellipse 104% 84% at 13% -32%, #f6faff35, #d9e8ff0a 99.3%, transparent),
+    linear-gradient(155deg, transparent 72%, #deedff0d);
+  box-shadow: inset 0 0.004em 0.01em #effaff57;
+}
+.dial > svg {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  fill: none;
+}
+.dial text {
+  fill: #f8fbff;
+  font:
+    650 19px Saira,
+    Arial,
+    sans-serif;
+  text-anchor: middle;
+  letter-spacing: -0.03em;
+}
+.dial rect {
+  fill: #30353b;
+  stroke: #010306;
+  stroke-width: 1.5;
+}
+.dial rect.on {
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-opacity: 0.38;
+  filter: drop-shadow(0 0 2px currentColor);
+}
+.dial .needle {
+  position: absolute;
+  inset: 6% 48.45% 50%;
+  transform-origin: 50% 100%;
+  transition: transform 92ms linear;
+}
+.dial .needle::before,
+.dial .needle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(36% 0, 64% 0, 100% 100%, 0 100%);
+}
+.dial .needle::before {
+  background: #000b;
+  transform: translate(0.007em, 0.011em);
+}
+.dial .needle::after {
+  background: linear-gradient(90deg, #d81b09, #ff4122 33%, #ffdec3 47%, #ff6f32 54%, #ff2607 62%, #e41400);
+}
+.dial .hub {
+  position: absolute;
+  inset: 45%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #323942 6%, #0c0f14 51%, #050606 55%, transparent 59%),
+    conic-gradient(from 125deg, #646b74, #d2d5d9, #21252b 29%, #c0c6cd 53%, #5f646a 58%, #15181d 77%, #646b74);
+  box-shadow:
+    0 0 0 0.005em #07090c,
+    0 0.009em 0.014em #000c;
+}
+.dial .speed {
+  display: contents;
+}
+.dial strong,
+.dial .unit,
+.dial .gear {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.dial strong {
+  inset: 53% 1% 23% 0;
+  font:
+    italic 800 0.237em/1 Barlow,
+    'Arial Narrow',
+    sans-serif;
+  letter-spacing: -0.015em;
+  text-shadow: 0 0 0.14em #b8dfff44;
+}
+.dial .unit {
+  inset: 78% 20% 11% 34%;
+  font:
+    700 0.057em/1 Saira,
+    Arial,
+    sans-serif;
+  color: #dce4ea;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.dial .gear {
+  inset: 78% 59% 11% 30%;
+  border-radius: 16%;
+  color: #15171c;
+  background: var(--yellow, #ffdc29);
+  box-shadow: 0 0 0.16em #ffdb2938;
+  padding-right: 0.07em;
+  font:
+    italic 800 0.094em/1 Barlow,
+    'Arial Narrow',
+    sans-serif;
+}
+.dial .redline {
+  background: #ff3d1b;
+  color: white;
+  box-shadow: 0 0 0.2em #ff270882;
+}
+@container gauge (max-width: 162px) {
+  .dial text {
+    font-size: 23px;
+    letter-spacing: -0.05em;
+  }
+  .dial .intermediate {
+    display: none;
+  }
+  .dial .gear {
+    inset: 77% 59% 10% 28%;
+    font-size: 0.11em;
+  }
+  .dial .unit {
+    font-size: 0.068em;
+    letter-spacing: 0.035em;
+  }
+}
+.still .dial .needle {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dial .needle {
+    transition: none;
+  }
+}

@@ -148,6 +148,10 @@ test('the full race surface steers by click, hold and swipe without capturing pe
   await expect(zones).toHaveCount(2)
   for (const [width, height] of [
     [390, 844],
+    [320, 568],
+    [564, 564],
+    [496, 284],
+    [568, 320],
     [844, 390],
   ]) {
     await page.setViewportSize({ width, height })
@@ -164,7 +168,26 @@ test('the full race surface steers by click, hold and swipe without capturing pe
         [0, 0, width / 2, height],
         [width / 2, 0, width / 2, height],
       ])
-    await page.mouse.move(width * 0.12, height * 0.55)
+    const dial = page.locator('.dial')
+    const box = (await dial.boundingBox())!
+    expect(box.width).toBeGreaterThanOrEqual(90)
+    expect(box.height).toBeCloseTo(box.width)
+    expect(box.y + box.height).toBeLessThan(height)
+    expect(box.x + box.width).toBeLessThan(width)
+    expect(box.x).toBeGreaterThan(0)
+    expect(box.y).toBeGreaterThan(0)
+    await expect(dial.locator('text').last()).toHaveText('320')
+    expect(
+      await dial.evaluate((el) => {
+        const b = el.getBoundingClientRect()
+        return [...document.querySelectorAll('.pedal, .minimap')].every((control) => {
+          const c = control.getBoundingClientRect()
+          return b.bottom <= c.top || b.top >= c.bottom || b.left >= c.right || b.right <= c.left
+        })
+      }),
+    ).toBe(true)
+    // The instrument is glass over the steering surface, even at the hub.
+    await page.mouse.move(box.x + box.width / 2 - 1, box.y + box.height / 2)
     await page.mouse.down()
     await expect(active(page, 'left')).toHaveCount(1)
     await page.mouse.move(width * 0.72, height * 0.45)

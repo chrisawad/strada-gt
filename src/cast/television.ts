@@ -6,6 +6,7 @@ import { splitGrid, toCar, validFrame, type Frame } from './protocol.ts'
 import { liteView, prepareCars } from './lite.ts'
 import { RacePlayback } from './playback.ts'
 import { TVPerformance } from './performance.ts'
+import { mountSpeedometer, speedReading } from '../ui/speedometer.ts'
 
 function tag<K extends keyof HTMLElementTagNameMap>(name: K, cls: string, text = '') {
   const el = document.createElement(name)
@@ -25,7 +26,7 @@ const menuStage = (v: Frame) => ['home', 'grid'].includes(v.stage)
 const update = (el: HTMLElement, value: string) => {
   if (el.textContent !== value) el.textContent = value
 }
-function overlay(cell: Tile) {
+function overlay(cell: Tile, units: Frame['units'], seats: number) {
   const box = tag('section', 'seat')
   Object.assign(box.style, {
     left: cell.x * 100 + '%',
@@ -37,12 +38,20 @@ function overlay(cell: Tile) {
   const name = tag('b', ''),
     position = tag('strong', ''),
     lap = tag('div', 'lap')
-  const speed = tag('span', 'speed'),
+  // Keep the digits large in small split-screen tiles. Cast only sends road
+  // speed, so the driver's gear and shift lights stay on their device.
+  const diameter = Math.min(innerHeight * cell.height * 0.3, innerWidth * cell.width * 0.25)
+  const analog = seats <= 2 && diameter >= 116 && 'inset' in box.style
+  const speed = tag('div', analog ? 'dial' : 'speed'),
     timer = tag('span', 'timer'),
     cue = tag('div', 'cue')
+  if (analog) speed.style.fontSize = diameter + 'px'
+  const showSpeed = analog
+    ? mountSpeedometer(speed, units, false)
+    : (car: Car) => update(speed, speedReading(car.speed, units).value + ' ' + units)
   driver.append(position, name)
   box.append(driver, lap, speed, timer, cue)
-  return { box, driver, name, position, lap, speed, timer, cue }
+  return { box, driver, name, position, lap, showSpeed, timer, cue }
 }
 type Layer = ReturnType<typeof overlay>
 type LightView = { canvas: HTMLCanvasElement; draw: ReturnType<typeof liteView> }
@@ -150,7 +159,7 @@ export class Television {
       this.playback.push(v, now)
       this.performance.receive()
       // Keep the loaded track and GPU context when seats are compacted.
-      if (this.canvas && (changed || resultsChanged)) this.layout()
+      if (this.canvas && (changed || resultsChanged || previous?.units !== v.units)) this.layout()
       else if (this.results && previous && v.cars.some((c, i) => c.finish !== previous.cars[i].finish))
         this.standings(v, this.results)
     }
@@ -284,6 +293,8 @@ export class Television {
       )
   }
   private layout() {
+    const frame = this.latest
+    if (!frame) return
     this.hud = 0
     for (const l of this.layers) l.box.remove()
     this.width = innerWidth
@@ -291,22 +302,19 @@ export class Television {
     this.results?.remove()
     this.results = undefined
     this.focus = 0
-    if (this.latest?.stage === 'results') {
+    if (frame.stage === 'results') {
       this.layers = []
       this.cells = splitGrid(1, false)
       this.root.dataset.seats = '1'
       this.root.dataset.view = this.world ? '3d' : 'light'
       this.results = tag('section', 'standby results')
       this.root.append(this.results)
-      this.standings(this.latest, this.results)
+      this.standings(frame, this.results)
       this.sizeCanvas()
       return
     }
-    this.cells = splitGrid(
-      this.latest?.mode === 'Multiplayer' ? this.current.length : 1,
-      this.height > this.width,
-    )
-    this.layers = this.cells.map(overlay)
+    this.cells = splitGrid(frame.mode === 'Multiplayer' ? this.current.length : 1, this.height > this.width)
+    this.layers = this.cells.map((cell) => overlay(cell, frame.units, this.cells.length))
     this.root.dataset.seats = String(this.layers.length)
     this.root.dataset.view = this.world ? '3d' : 'light'
     for (const [i, layer] of this.layers.entries()) {
@@ -378,7 +386,7 @@ export class Television {
       const el = this.layers[cell.id]
       const place = 1 + this.current.filter((other) => rankCars(other, this.current[cell.id]) < 0).length
       update(el.position, v.mode === 'Time trial' ? 'TT' : place + '/' + this.current.length)
-      update(el.speed, Math.round(c.speed * (v.units === 'mph' ? 2.236936 : 3.6)) + ' ' + v.units)
+      el.showSpeed(c)
       update(el.timer, formatClock(cars[seat].finish || this.playback.time))
       const completed = Math.floor(this.current[cell.id].s / track.length)
       update(el.lap, 'Lap ' + clamp(1 + completed, 1, v.laps) + ' / ' + v.laps)

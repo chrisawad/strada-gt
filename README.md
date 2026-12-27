@@ -4,7 +4,7 @@
 
 Strada GT is a 3D arcade racing game for phones, tablets and computers. Choose from five original circuits in Italy, the American Southwest, the Swiss Alps, Japan and Singapore.
 
-[![Overtaking two rivals on Riviera Coast during a race](public/riviera-race.jpg)](https://chrisawad.github.io/strada-gt/)
+[![Racing alongside a yellow GT car at 174 km/h on Riviera Coast](public/riviera-race.jpg)](https://chrisawad.github.io/strada-gt/)
 
 [Phone gameplay](public/canyon-race.jpg) · [Circuit selection artwork](public/art/cover.webp)
 
@@ -20,6 +20,8 @@ Your car takes a cooldown lap while the standings fill in. The official clock st
 ## Start a race
 
 Select a circuit and press **Start race**. **Race setup** changes the number of laps, opponent difficulty, paint and game mode. **Settings** has the driving aids, controls, camera, speed units, sound and graphics quality. On touch screens the accelerator is on by default. The brake overrides it.
+
+The **speedometer** shows road speed with a needle and a digital readout. Choose km/h or mph in **Settings** to change both. The lights above the hub follow engine revs and the gear indicator turns red just before an automatic upshift. On TV, larger one- and two-driver views get the speed dial. Smaller split-screen views keep the digital readout.
 
 - **Race** puts five computer drivers on the grid. Follow another car closely on a straight to gain speed in its slipstream. Brake before tight corners and stay off the dirt.
 - **Time trial** records a standing-start lap. Your fastest run comes back as a ghost. The split next to your best time compares the two cars at the same point on the circuit. A negative split means you're ahead.

@@ -242,7 +242,7 @@ test('PWA precaches a complete race on a subpath and survives a cold offline rel
   baseURL,
 }) => {
   const errors = logErrors(page)
-  await saveProfile(page, { track: 'alpine', mode: 'Time trial', throttle: 'Manual' })
+  await saveProfile(page, { track: 'alpine', mode: 'Time trial', throttle: 'Manual', units: 'mph' })
   await page.goto('./')
   await expect(page.locator('.home')).toBeVisible()
   const result = await page.evaluate(async () => {
@@ -315,8 +315,19 @@ test('PWA precaches a complete race on a subpath and survives a cold offline rel
   await click(page, 'Close')
   await click(page, 'Start trial')
   await expect(page.locator('.dash')).toBeVisible({ timeout: 60000 })
+  const dial = page.getByRole('group', { name: 'Speedometer' })
+  await expect(dial.locator('.speed')).toHaveText('0 mph')
+  await expect(dial.locator('.gear')).toHaveText('N')
+  await expect(dial.locator('text').last()).toHaveText('200')
+  await expect(dial.locator('.needle')).toHaveCSS('transition-duration', '0s')
   await page.keyboard.down('ArrowUp')
   await expect.poll(() => speed(page), { timeout: 32000 }).toBeGreaterThan(16)
+  await expect(dial.locator('rect.on').first()).toBeVisible()
+  const { digits, angle } = await dial.evaluate((el) => ({
+    digits: Number(el.querySelector('strong')!.textContent),
+    angle: parseFloat(el.querySelector<HTMLElement>('.needle')!.style.transform.slice(7)),
+  }))
+  expect(Math.abs(digits - ((angle + 122) * 200) / 244)).toBeLessThan(0.51)
   await page.keyboard.up('ArrowUp')
   await page.keyboard.press('c')
   await expect(page.locator('.toast')).toHaveText('Close camera')
@@ -367,6 +378,8 @@ test.describe('touch driving', () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
     await expect(page.locator('[data-pedal].held')).toHaveCount(2)
     await expect.poll(() => speed(page)).toBe(0)
+    await expect(page.locator('.dial .gear')).toHaveText('N')
+    await expect(page.locator('.dial rect.on')).toHaveCount(0)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await expect(page.locator('[data-pedal].held')).toHaveCount(0)
     await page.setViewportSize({ width: 568, height: 320 })

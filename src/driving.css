@@ -1,3 +1,5 @@
+@import './ui/speedometer.css';
+
 .race,
 .starting {
   position: relative;
@@ -156,8 +158,7 @@
   filter: drop-shadow(0 2px 6px #000a);
 }
 .status span,
-.timing span,
-.unit {
+.timing span {
   display: block;
   font-size: clamp(11px, 0.93cqw, 19px);
   line-height: 1.15;
@@ -261,58 +262,17 @@
   background: #0a101cc4;
   border-color: #ffffff56;
 }
-.dial,
 .minimap {
-  width: clamp(150px, min(17cqw, 28cqh), 350px);
   position: absolute;
-  bottom: var(--lower);
-  filter: drop-shadow(0 3px 4px #000b);
-}
-.minimap {
   left: var(--edge);
   width: clamp(155px, min(15cqw, 27cqh), 335px);
   bottom: calc(var(--lower) + 1cqh);
+  filter: drop-shadow(0 3px 4px #000b);
 }
 .dial {
-  aspect-ratio: 200/148;
   right: var(--far);
-  container: dial/inline-size;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-direction: column;
-  background: radial-gradient(ellipse 52% 69% at center 60%, #10151eba, transparent);
-}
-.dial > svg {
-  width: 100%;
-  height: 100%;
-  position: absolute;
-  inset: 0;
-}
-.dial .gear {
-  display: grid;
-  place-items: center;
-  font: italic 800 11cqw/0.97 var(--display);
-  padding: 0 1cqw 0 0;
-  min-width: 14cqw;
-  border-radius: 3cqw;
-  height: 14cqw;
-  color: #10151e;
-  background: var(--yellow);
-}
-.redline .gear {
-  background: #ff4f31;
-  color: #fff;
-}
-.dial strong {
-  font: italic 800 36cqw/0.93 var(--display);
-  margin-inline-end: 3cqw;
-  letter-spacing: -0.03em;
-}
-.unit {
-  margin-block: 2.9cqw 3cqw;
-  font-size: 7cqw;
-  color: #f9fafc;
+  bottom: var(--lower);
+  font-size: clamp(160px, min(19cqw, 31.5cqh), 385px);
 }
 .announcement,
 .key-help,
@@ -580,7 +540,7 @@
 }
 .horn-pad {
   position: absolute;
-  left: calc(50% - min(15cqw, 210px));
+  left: max(calc(15cqw + 16px), calc(50% - 236px));
   bottom: 0;
 }
 .horn {
@@ -600,14 +560,16 @@
   left: 0;
   bottom: 0;
 }
+.touch .dash {
+  --horn-size: clamp(46px, min(7.8cqw, 14cqh), 67px);
+}
 .touch .horn {
-  --horn: clamp(46px, min(7.8cqw, 14cqh), 67px);
+  --horn: var(--horn-size);
 }
 .touch .dial {
-  width: clamp(108px, 14cqw, 212px);
-  right: 50%;
-  transform: translateX(50%);
-  bottom: var(--lower);
+  left: calc(var(--edge) + var(--horn-size) + clamp(10px, 1.8cqw, 25px));
+  right: auto;
+  font-size: clamp(98px, min(21cqw, 33cqh), 230px);
 }
 .touch .minimap {
   bottom: auto;
@@ -664,7 +626,8 @@
   }
   .dial,
   .touch .dial {
-    width: clamp(97px, 28cqw, 192px);
+    font-size: clamp(94px, min(39cqw, 17cqh), 225px);
+    left: auto;
     right: 50%;
     transform: translateX(50%);
     bottom: calc(var(--lower) + clamp(59px, 18cqw, 112px));
@@ -762,15 +725,10 @@
     font-size: 10px;
   }
   .dial {
-    width: 17cqw;
+    font-size: clamp(100px, min(20cqw, 34cqh), 180px);
   }
   .minimap {
     width: 16cqw;
-  }
-  .touch .dial {
-    width: clamp(76px, 21.4cqh, 122px);
-    bottom: var(--lower);
-    right: 50%;
   }
   .touch .minimap {
     top: calc(var(--upper) + 14.9cqh);
@@ -826,5 +784,24 @@
   .race:not(.touch) .horn-pad {
     left: 0;
     bottom: calc(100% + 80px);
+  }
+}
+
+/* A near-square playfield leaves little space under the chase camera.
+   Keep the dial beside the car and above the controls on these screens. */
+@container race (min-aspect-ratio: 0.63) and ((max-aspect-ratio: 1.12) or ((max-width: 460px) and (min-height: 310px))) {
+  .dial,
+  .touch .dial {
+    transform: none;
+    font-size: clamp(90px, min(25cqw, 21cqh), 220px);
+  }
+  .dial {
+    right: var(--far);
+    bottom: calc(var(--lower) + 56px);
+  }
+  .touch .dial {
+    left: var(--edge);
+    right: auto;
+    bottom: calc(var(--lower) + var(--horn-size) + 10px);
   }
 }

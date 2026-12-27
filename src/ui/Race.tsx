@@ -2,6 +2,7 @@ import { Finish } from './Finish.tsx'
 import { CastButton } from './Cast.tsx'
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -25,8 +26,8 @@ import {
   Wind,
   X,
 } from 'lucide-react'
-import { aheadLimit, paints, topGearSpeeds, views } from '../game/drive.ts'
-import { clamp, formatClock } from '../game/math.ts'
+import { aheadLimit, paints, views } from '../game/drive.ts'
+import { formatClock } from '../game/math.ts'
 import type { Button } from '../game/input.ts'
 import { tilt } from '../game/tilt.ts'
 import { Run, type Reading } from '../game/run.ts'
@@ -36,6 +37,7 @@ import { bestFor, setupKey, type Profile } from '../game/profile.ts'
 import type { Session } from '../online/session.ts'
 import { Controls, Modal, TiltOptions, type Preferences } from './Dialogs.tsx'
 import { Cover } from './Home.tsx'
+import { mountSpeedometer } from './speedometer.ts'
 import { Photo } from './Photo.tsx'
 
 function MiniMap({ track, r }: { track: Track; r: Reading }) {
@@ -81,52 +83,15 @@ function MiniMap({ track, r }: { track: Track; r: Reading }) {
   )
 }
 function Dial({ r, p }: { r: Reading; p: Profile }) {
-  const speed = Math.round(r.car.speed * (p.units === 'mph' ? 2.236936 : 3.6))
-  const rpm = clamp(r.car.rpm / 8500)
-  const gear = r.car.speed < 0.25 ? 'N' : r.car.gear
-  const active = r.car.speed > topGearSpeeds[r.car.gear] * 0.924
-  return (
-    <div className={'dial' + (active ? ' redline' : '')}>
-      <svg viewBox="0 0 200 148" aria-hidden="true">
-        <defs>
-          <linearGradient id="rev">
-            <stop offset=".65" stopColor="white" />
-            <stop offset=".88" stopColor="var(--yellow)" />
-            <stop offset="1" stopColor="#ff5639" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M22 136A87 87 0 1 1 178 136"
-          pathLength="100"
-          stroke="#ffffff56"
-          strokeWidth="5.5"
-          fill="none"
-        />
-        <path
-          d="M22 136A87 87 0 1 1 178 136"
-          pathLength="100"
-          stroke="url(#rev)"
-          strokeWidth="6"
-          strokeDasharray={String(rpm * 100) + ' 100'}
-          fill="none"
-        />
-        {Array.from({ length: 41 }, (_, i) => (
-          <path
-            key={i}
-            d={'M100 2v' + (i % 5 === 0 ? '8' : '4')}
-            strokeWidth={i % 5 === 0 ? 2 : 1.25}
-            stroke={i > 34 ? '#ff5639' : '#fffd'}
-            transform={'rotate(' + (i * 5.8 - 116) + ' 100 98)'}
-          />
-        ))}
-      </svg>
-      <span className="gear" aria-label={'Gear ' + gear}>
-        {gear}
-      </span>
-      <strong>{speed}</strong>
-      <span className="unit">{p.units}</span>
-    </div>
-  )
+  const dial = useRef<HTMLDivElement>(null)
+  const update = useRef<ReturnType<typeof mountSpeedometer> | null>(null)
+  useLayoutEffect(() => {
+    update.current = mountSpeedometer(dial.current!, p.units, true)
+  }, [p.units])
+  useLayoutEffect(() => {
+    update.current?.(r.car)
+  }, [r, p.units])
+  return <div className="dial" role="group" aria-label="Speedometer" ref={dial} />
 }
 
 function DrivingControls({

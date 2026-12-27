@@ -1,3 +1,5 @@
+import { gtPath } from './gt.ts'
+
 export function Logo() {
   return (
     <svg className="wordmark" viewBox="0 0 435 49" fill="currentColor" role="img" aria-label="Strada GT">
@@ -11,10 +13,7 @@ export function Logo() {
         <path fillRule="evenodd" d="M151 43 170 0H191L210 43H194L191 35H169L166 43ZM173 25H187L180 8Z" />
         <path fillRule="evenodd" d="M212 0H252L262 10V33L252 43H212ZM226 11V32H245L248 29V14L245 11Z" />
         <path fillRule="evenodd" d="M263 43 282 0H303L322 43H306L303 35H281L278 43ZM285 25H299L292 8Z" />
-        <g fill="var(--yellow)">
-          <path d="M336 0H373L369 11H341L338 14V30L341 33H357V27H346V18H371V43H332L324 35V9Z" />
-          <path d="M376 0H420V11H405V43H391V11H376Z" />
-        </g>
+        <path d={gtPath} fill="var(--yellow)" />
       </g>
     </svg>
   )
