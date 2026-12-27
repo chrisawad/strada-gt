@@ -260,7 +260,7 @@ export class Run {
     if (this.ctx.signal.aborted || this.phase === 'paused' || this.phase === 'error') return
     const dt = clamp((now - this.prev) / 1000, 0, 0.25)
     this.prev = now
-    const controls = this.input.sample(this.settings)
+    const controls = this.input.sample(this.settings, this.player.speed)
     if (!this.input.enabled && !this.session) return
     const online = this.session
     const race = online?.view.race

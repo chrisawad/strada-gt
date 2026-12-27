@@ -33,6 +33,8 @@ Use **Brake** to cut the throttle and scrub speed. Hold **Drift** while turning 
 
 For tilt, choose **Settings → Tilt steering** and grant motion access if prompted. Hold the phone at a comfortable angle and press **Center steering**. Try **Gentle** for long sweeping turns or **Quick** for smaller movements. Pressing either side of the screen or using the keyboard overrides tilt until you release. You can recenter from the pause or race menu. The game processes orientation readings on your device and saves just your preferences.
 
+Enable **Tilt to drift** under Tilt steering to start a slide with a deeper turn. At 45 km/h (28 mph) or faster, hold the dot in either striped end of the meter for a moment. The trigger is 40° on Gentle, 31° on Normal and 23° on Quick, measured from your center. Ease back to regain grip. Press **Brake** to slow down and cancel the slide. Ease the phone back inside the normal steering range before starting another slide. The **Drift** pedal still works with tilt drifting off.
+
 Switch to **Hood** for the first-person view. A live mirror appears while another driver is close behind. Horn taps carry to nearby drivers in multiplayer. Sound settings apply to the horn too.
 
 Pause a solo race and choose **Photo mode** to orbit the car. Drag, use the arrow keys or tap the rotate buttons. Zoom with the wheel, plus and minus keys or the zoom buttons. The download button saves a PNG of the 3D scene without the dashboard.

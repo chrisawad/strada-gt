@@ -1,7 +1,7 @@
 import { clamp } from './math.ts'
 import { neutral, type Controls } from './drive.ts'
 import type { Profile } from './profile.ts'
-import { tilt } from './tilt.ts'
+import { normalizedTilt, tilt, TiltDrift } from './tilt.ts'
 
 export type Button = 'left' | 'right' | 'gas' | 'brake' | 'handbrake' | 'horn'
 const bindings: Record<string, Button> = {
@@ -25,6 +25,7 @@ export class Input {
   private event: (s: 'pause' | 'camera' | 'sound') => void
   private visible = true
   private tap?: { id: number; direction: 'left' | 'right'; start: number; sampled: boolean }
+  private tiltDrift = new TiltDrift()
   private hornStart = -Infinity
   private hornDown = false
   private marked = ''
@@ -62,6 +63,7 @@ export class Input {
     this.keys.clear()
     this.pointers.clear()
     this.tap = undefined
+    this.tiltDrift.clear()
     this.active.clear()
     this.hornStart = -Infinity
     this.hornDown = false
@@ -95,7 +97,7 @@ export class Input {
       if (el.classList.contains('held') !== pressed) el.classList.toggle('held', pressed)
     }
   }
-  sample(settings: Profile): Controls {
+  sample(settings: Profile, speed: number): Controls {
     if (!this.enabled || !this.visible) return neutral()
     this.active.clear()
     for (const key of this.keys) this.active.add(bindings[key])
@@ -143,8 +145,21 @@ export class Input {
     const horn = age < 155 || (this.hornDown && age < 1500)
     if (horn) this.active.add('horn')
     else this.active.delete('horn')
-    if (!steer && !button('left') && !button('right') && settings.tilt)
-      steer = tilt.value(settings.sensitivity)
+    const override = !!steer || !!button('left') || !!button('right')
+    const offset = settings.tilt ? tilt.offset() : 0
+    if (!override && settings.tilt) steer = normalizedTilt(offset, settings.sensitivity)
+    if (settings.tilt && settings.tiltDrift) {
+      if (
+        this.tiltDrift.sample(
+          offset,
+          settings.sensitivity,
+          speed,
+          override || brake > 0.04,
+          performance.now(),
+        )
+      )
+        hand = 1
+    } else this.tiltDrift.clear()
     if (settings.touch) {
       if (steer < -0.12) this.active.add('left')
       if (steer > 0.12) this.active.add('right')

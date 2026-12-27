@@ -22,6 +22,45 @@ export function normalizedTilt(degrees: number, sensitivity: Sensitivity) {
   return Math.sign(degrees) * v * (0.68 + 0.32 * v)
 }
 
+// Steering reaches full lock before a more deliberate tilt reaches the
+// handbrake. A little hysteresis keeps sensor noise from pulsing the brake.
+export const driftSpeed = 12.5 // metres per second
+export const driftAngle = (s: Sensitivity) => fullLock[s] + 8
+export function tiltMeter(degrees: number, sensitivity: Sensitivity, drift: boolean) {
+  return drift
+    ? clamp((0.8 * degrees) / driftAngle(sensitivity), -1, 1)
+    : normalizedTilt(degrees, sensitivity)
+}
+export class TiltDrift {
+  private direction = 0
+  private since: number | undefined
+  private sliding = false
+  private blocked = false
+  clear() {
+    this.direction = 0
+    this.since = undefined
+    this.sliding = this.blocked = false
+  }
+  sample(degrees: number, mode: Sensitivity, speed: number, override: boolean, now: number) {
+    const angle = Math.abs(degrees)
+    const direction = Math.sign(degrees)
+    if (angle <= fullLock[mode] || direction !== this.direction) this.clear()
+    if (angle <= fullLock[mode]) return false
+    this.direction = direction
+    // After braking or a manual steering override, require a fresh tilt.
+    if (override || (this.sliding && speed <= 10)) this.blocked = true
+    if (this.blocked) return false
+    if (this.sliding) return true
+    if (speed < driftSpeed || angle < driftAngle(mode)) {
+      this.since = undefined
+      return false
+    }
+    this.since ??= now
+    this.sliding = now - this.since >= 90
+    return this.sliding
+  }
+}
+
 type Permission = { requestPermission?: () => Promise<string> }
 type Status = 'idle' | 'waiting' | 'ready' | 'unavailable' | 'denied' | 'insecure'
 const observers = new Set<() => void>()
@@ -128,9 +167,7 @@ export const tilt = {
   recenter() {
     if (status === 'ready') center = degrees
   },
-  value(sensitivity: Sensitivity) {
-    return status === 'ready' && center !== undefined && angle === screenAngle()
-      ? normalizedTilt(degrees - center, sensitivity)
-      : 0
+  offset() {
+    return status === 'ready' && center !== undefined && angle === screenAngle() ? degrees - center : 0
   },
 }

@@ -20,6 +20,7 @@ export type Profile = {
   difficulty: Difficulty
   assist: boolean
   tilt: boolean
+  tiltDrift: boolean
   sensitivity: 'Gentle' | 'Normal' | 'Quick'
   throttle: 'Auto' | 'Manual'
   camera: CameraMode
@@ -77,6 +78,7 @@ export function loadProfile(): Profile {
     difficulty: difficulties.includes(p.difficulty) ? p.difficulty : 'Rookie',
     assist: toggle('assist', true),
     tilt: toggle('tilt', false),
+    tiltDrift: toggle('tiltDrift', false),
     sensitivity: p.sensitivity === 'Gentle' || p.sensitivity === 'Quick' ? p.sensitivity : 'Normal',
     throttle: p.throttle === 'Manual' || p.throttle === 'Auto' ? p.throttle : touch ? 'Auto' : 'Manual',
     camera: views.includes(p.camera) ? p.camera : 'Chase',

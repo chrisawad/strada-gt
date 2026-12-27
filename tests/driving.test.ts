@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { getTrack } from '../src/game/tracks.ts'
 import { behind } from '../src/game/mirror.ts'
-import { screenTilt, normalizedTilt } from '../src/game/tilt.ts'
+import { screenTilt, normalizedTilt, tiltMeter, driftAngle, driftSpeed, TiltDrift } from '../src/game/tilt.ts'
 import {
   cloneCar,
   drive,
@@ -102,4 +102,38 @@ test('drift rotates the car, countersteering catches it quickly and brake cuts a
   const before = slide.yaw
   for (let i = 0; i < 5; i++) drive(slide, { ...corner, steer: -1 }, track, 1, true)
   assert.ok(slide.yaw < before && slide.steer < -0.4)
+})
+
+test('tilt drifting requires a sustained, deliberate turn at speed and releases on brake or countersteer', () => {
+  for (const mode of ['Quick', 'Normal', 'Gentle'] as const) {
+    for (const dir of [-1, 1]) {
+      const drift = new TiltDrift()
+      const angle = driftAngle(mode)
+      const full = angle - 8
+      const tilt = (x: number, t: number, brake = false, v = 25) => drift.sample(dir * x, mode, v, brake, t)
+      assert.equal(normalizedTilt(dir * full, mode), dir)
+      assert.ok(Math.abs(tiltMeter(dir * angle, mode, true) - dir * 0.8) < 1e-7)
+      assert.equal(tilt(full, 0), false)
+      assert.equal(tilt(angle + 1, 100, false, driftSpeed - 0.1), false)
+      assert.equal(tilt(angle + 1, 350), false)
+      assert.equal(tilt(angle - 1, 410), false)
+      assert.equal(tilt(angle, 430), false)
+      assert.equal(tilt(angle, 510), false)
+      assert.equal(tilt(angle, 530), true)
+      assert.equal(tilt(angle - 4, 580), true)
+      assert.equal(tilt(angle + 1, 600, true), false)
+      assert.equal(tilt(angle + 1, 1200), false)
+      assert.equal(tilt(full, 1210), false)
+      assert.equal(tilt(angle + 1, 1220), false)
+      assert.equal(tilt(angle + 1, 1320), true)
+      assert.equal(tilt(-angle - 1, 1420), false)
+      assert.equal(tilt(-angle - 1, 1520), true)
+      assert.equal(tilt(-angle - 1, 1620, false, 10), false)
+      assert.equal(tilt(-angle - 1, 1920), false)
+      drift.clear()
+      assert.equal(tilt(-angle - 1, 2100), false)
+      assert.equal(tilt(-angle - 1, 2200), true)
+      assert.equal(tilt(0, 2220), false)
+    }
+  }
 })

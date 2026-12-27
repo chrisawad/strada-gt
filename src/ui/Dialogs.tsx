@@ -22,7 +22,7 @@ import { difficulties, paintNames, paints, views } from '../game/drive.ts'
 import { bestFor, setupKey, validName, type Profile } from '../game/profile.ts'
 import { circuits } from '../game/tracks.ts'
 import { formatClock, ordinal } from '../game/math.ts'
-import { tilt } from '../game/tilt.ts'
+import { driftAngle, driftSpeed, tilt, tiltMeter } from '../game/tilt.ts'
 import { useFullscreen, useInstall } from '../platform.ts'
 
 export type Change = (patch: Partial<Profile>) => void
@@ -230,13 +230,16 @@ export function TiltOptions({ settings: p, change }: Preferences) {
   useEffect(() => {
     if (state !== 'ready' || !p.tilt) return
     const draw = () => {
-      const x = tilt.value(p.sensitivity)
-      if (marker.current) marker.current.style.left = 50 + 48 * x + '%'
+      const x = tiltMeter(tilt.offset(), p.sensitivity, p.tiltDrift)
+      if (marker.current) {
+        marker.current.style.left = 50 + 48 * x + '%'
+        marker.current.classList.toggle('at-limit', p.tiltDrift && Math.abs(x) >= 0.8)
+      }
       frame = requestAnimationFrame(draw)
     }
     let frame = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(frame)
-  }, [p.sensitivity, p.tilt, state])
+  }, [p.sensitivity, p.tilt, p.tiltDrift, state])
   useEffect(() => {
     if (!centered) return
     const cancel = window.setTimeout(() => confirm(false), 1500)
@@ -261,6 +264,7 @@ export function TiltOptions({ settings: p, change }: Preferences) {
       )
     ask(false)
   }
+  const speed = Math.round(driftSpeed * (p.units === 'mph' ? 2.236936 : 3.6)) + ' ' + p.units
   return (
     <div className="tilt-controls">
       <div className="switches">
@@ -270,6 +274,16 @@ export function TiltOptions({ settings: p, change }: Preferences) {
           toggle={() => void toggle()}
           small="Turn your phone like a steering wheel."
         />
+        {p.tilt && state === 'ready' && (
+          <Switch
+            title="Tilt to drift"
+            active={p.tiltDrift}
+            toggle={() => change({ tiltDrift: !p.tiltDrift })}
+            small={
+              'Tilt past full steering lock at ' + speed + ' or faster. Ease back or brake to end the slide.'
+            }
+          />
+        )}
       </div>
       {message && (
         <p className="hint" role="status">
@@ -286,11 +300,15 @@ export function TiltOptions({ settings: p, change }: Preferences) {
               value={p.sensitivity}
               onChange={(sensitivity) => change({ sensitivity })}
             />
-            <div className="tilt-line" aria-hidden="true">
+            <div className={'tilt-line' + (p.tiltDrift ? ' drift-range' : '')} aria-hidden="true">
               <span ref={marker} />
             </div>
             <p className="hint">
-              Hold your phone comfortably and center the dot. Tap either side of the screen to override tilt.
+              {p.tiltDrift
+                ? 'Center the dot, then tilt ' +
+                  driftAngle(p.sensitivity) +
+                  '° into either striped end to drift.'
+                : 'Hold your phone comfortably and center the dot. Tap either side of the screen to override tilt.'}
             </p>
             <button
               type="button"
@@ -348,8 +366,8 @@ export function Controls({ p }: { p: Profile }) {
         slide across the center to switch directions. Touch takes priority over tilt until you let go.
       </p>
       <p className="hint">
-        <strong>Pedals</strong> · Tap Drift while turning, then release and countersteer. Use Brake to slow
-        down.{' '}
+        <strong>Pedals</strong> · Tap Drift while turning, then release and countersteer. Hold Brake to slow
+        down. With Tilt to drift on, you can also start a slide by tilting past full steering lock.{' '}
         {p.throttle === 'Auto'
           ? 'Auto acceleration stays on until you brake.'
           : 'Hold the yellow pedal to accelerate.'}

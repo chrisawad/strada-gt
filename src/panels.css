@@ -49,6 +49,19 @@
   position: relative;
   margin: 6px;
 }
+.tilt-line.drift-range {
+  --zone: repeating-linear-gradient(-58deg, #ffcb28 0 4px, #6f5419 4px 7px);
+  background:
+    var(--zone) left / 11.6% 100% no-repeat,
+    var(--zone) right / 11.6% 100% no-repeat,
+    #ffffff24;
+}
+.tilt-line span.at-limit {
+  background: white;
+  box-shadow:
+    0 0 0 2px #bf6e00,
+    0 0 12px #ffca16;
+}
 .tilt-line::before {
   content: '';
   position: absolute;
