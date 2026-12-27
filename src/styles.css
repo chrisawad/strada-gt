@@ -196,7 +196,11 @@ button svg {
 .top-bar {
   gap: 16px;
 }
+.top-bar h1 {
+  min-width: 0;
+}
 .wordmark {
+  max-width: 100%;
   inline-size: clamp(198px, 20.5vw, 410px);
   height: auto;
   filter: drop-shadow(0 2px 8px #0004);
@@ -221,6 +225,12 @@ button svg {
   block-size: auto;
   stroke-width: 2;
 }
+.menu-icons {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+.install-now,
 .share {
   inline-size: auto;
   border-radius: 999px;
@@ -230,8 +240,15 @@ button svg {
   padding-inline: 1.25em;
   margin-inline-end: 0.25em;
 }
+.install-now svg,
 .share svg {
   width: 1.27em;
+}
+.install-now {
+  border-color: #ffdc298c;
+  background: #141411b8;
+  color: var(--yellow);
+  margin-inline-end: 0;
 }
 .update {
   color: var(--yellow);
@@ -646,8 +663,7 @@ button svg {
 }
 @media (max-width: 640px) {
   .home .expand,
-  .audio-tool,
-  .install-now {
+  .audio-tool {
     display: none;
   }
   .wordmark {
@@ -659,6 +675,7 @@ button svg {
   .top-bar {
     gap: 6px;
   }
+  .install-now,
   .share {
     padding-inline: 0.83em;
     font-size: 13px;
@@ -668,6 +685,7 @@ button svg {
   .icon svg {
     width: 19px;
   }
+  .install-now svg,
   .share svg {
     width: 16px;
   }
@@ -774,6 +792,7 @@ button svg {
   .menu-tools {
     gap: 4px;
   }
+  .install-now,
   .share {
     padding-inline: 0.69em;
   }
@@ -793,6 +812,38 @@ button svg {
   }
   .track-stats svg {
     width: 14px;
+  }
+}
+@media (min-width: 641px) and (max-width: 810px) {
+  .top-bar {
+    gap: 8px;
+  }
+  .install-now,
+  .share {
+    padding-inline: 0.8em;
+    gap: 6px;
+    font-size: 13px;
+    margin: 0;
+  }
+  .update {
+    position: absolute;
+    inset: calc(var(--top) + 54px) var(--right) auto auto;
+  }
+}
+@media (max-width: 500px) {
+  .top-bar:has(.install-now) .wordmark {
+    inline-size: min(41vw, 192px);
+  }
+  .menu-tools:has(.install-now) {
+    position: relative;
+  }
+  .menu-tools:has(.install-now) .menu-icons {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+  }
+  .menu-tools:has(.install-now) .update {
+    position: static;
   }
 }
 @media (max-aspect-ratio: 0.88) {

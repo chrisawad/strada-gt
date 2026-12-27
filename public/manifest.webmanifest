@@ -6,7 +6,7 @@
   "id": "/strada-gt/",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "categories": [
     "games",
     "sports"

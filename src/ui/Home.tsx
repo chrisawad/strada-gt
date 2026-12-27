@@ -103,25 +103,19 @@ export function Home({
           <Logo />
         </h1>
         <nav className="menu-tools" aria-label="Game">
-          {update ? (
-            <button className="icon update" aria-label="Update Strada GT" onClick={() => void update()}>
-              <RefreshCw />
+          {!install.installed && (
+            <button
+              type="button"
+              className="icon install-now"
+              aria-label="Install Strada GT"
+              onClick={async () => {
+                if (!(await install.request())) open('install')
+              }}
+            >
+              <Download />
+              Install
             </button>
-          ) : (
-            install.prompt &&
-            !install.installed && (
-              <button
-                className="icon install-now"
-                aria-label="Install Strada GT"
-                onClick={async () => {
-                  if (!(await install.request())) open('install')
-                }}
-              >
-                <Download />
-              </button>
-            )
           )}
-          <CastButton compact />
           <button
             className="icon share"
             onClick={async () => {
@@ -133,31 +127,43 @@ export function Home({
             <Share2 />
             Share
           </button>
-          <button className="icon records-tool" aria-label="Personal records" onClick={() => open('records')}>
-            <Trophy />
-          </button>
-          <button
-            className="icon audio-tool"
-            aria-label={p.sound ? 'Mute sound' : 'Enable sound'}
-            onClick={() => {
-              change({ sound: !p.sound })
-              notify(p.sound ? 'Sound off' : 'Sound on')
-            }}
-          >
-            {p.sound ? <Volume2 /> : <VolumeX />}
-          </button>
-          {supported && (
+          <div className="menu-icons">
+            {update && (
+              <button className="icon update" aria-label="Update Strada GT" onClick={() => void update()}>
+                <RefreshCw />
+              </button>
+            )}
+            <CastButton compact />
             <button
-              className="icon expand"
-              aria-label={full ? 'Exit fullscreen' : 'Fullscreen'}
-              onClick={() => toggle().catch(() => notify('Fullscreen unavailable'))}
+              className="icon records-tool"
+              aria-label="Personal records"
+              onClick={() => open('records')}
             >
-              {full ? <Minimize /> : <Maximize />}
+              <Trophy />
             </button>
-          )}
-          <button className="icon" aria-label="Settings" onClick={() => open('settings')}>
-            <Settings />
-          </button>
+            <button
+              className="icon audio-tool"
+              aria-label={p.sound ? 'Mute sound' : 'Enable sound'}
+              onClick={() => {
+                change({ sound: !p.sound })
+                notify(p.sound ? 'Sound off' : 'Sound on')
+              }}
+            >
+              {p.sound ? <Volume2 /> : <VolumeX />}
+            </button>
+            {supported && (
+              <button
+                className="icon expand"
+                aria-label={full ? 'Exit fullscreen' : 'Fullscreen'}
+                onClick={() => toggle().catch(() => notify('Fullscreen unavailable'))}
+              >
+                {full ? <Minimize /> : <Maximize />}
+              </button>
+            )}
+            <button className="icon" aria-label="Settings" onClick={() => open('settings')}>
+              <Settings />
+            </button>
+          </div>
         </nav>
       </header>
       <main className="selection">

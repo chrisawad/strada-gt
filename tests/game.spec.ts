@@ -32,6 +32,9 @@ const sizes = [
   [390, 844],
   [360, 640],
   [320, 568],
+  [470, 800],
+  [501, 820],
+  [641, 891],
   [568, 320],
   [844, 390],
   [1280, 540],
@@ -50,7 +53,7 @@ test('the menu fits desktops, tablets, narrow phones and short landscape', async
     const bad = await page.evaluate(() => {
       return [
         ...document.querySelectorAll<HTMLElement>(
-          '.cast-tool, .share, .records-tool, [aria-label="Settings"], .tune, .race-button, .course, .wordmark, .track-copy h2',
+          '.install-now, .cast-tool, .share, .records-tool, [aria-label="Settings"], .tune, .race-button, .course, .wordmark, .track-copy h2',
         ),
       ]
         .filter((el) => {
@@ -158,6 +161,8 @@ test('only a matching Strada GT installation hides Install in the browser', asyn
     })
   })
   await page.goto('./')
+  const header = page.getByRole('button', { name: 'Install Strada GT', exact: true })
+  await expect(header).toBeVisible()
   await click(page, 'Settings')
   const install = page.getByRole('button', { name: 'Install', exact: true })
   await expect(page.locator('body')).toHaveAttribute('data-app-checked', /\/other-game\/$/)
@@ -167,6 +172,9 @@ test('only a matching Strada GT installation hides Install in the browser', asyn
   await click(page, 'Settings')
   await expect(page.locator('body')).toHaveAttribute('data-app-checked', page.url())
   await expect(install).toHaveCount(0)
+  await click(page, 'Done')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(header).toHaveCount(0)
 })
 
 test('PWA precaches a complete race on a subpath and survives a cold offline reload', async ({
@@ -219,7 +227,7 @@ test('PWA precaches a complete race on a subpath and survives a cold offline rel
     [1280, 720],
     [585, 1266],
   ])
-  expect(result.display).toEqual('standalone')
+  expect(result.display).toEqual('fullscreen')
   expect(result.names).toEqual(
     expect.arrayContaining([
       'index.html',
@@ -306,3 +314,84 @@ test.describe('touch driving', () => {
     expect(errors).toEqual([])
   })
 })
+
+test('Install stays in the top bar with instructions or a native prompt until installation', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.addEventListener('beforeinstallprompt', (e) => {
+      if (e.isTrusted) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+      }
+    })
+    Object.defineProperty(navigator, 'getInstalledRelatedApps', { value: async () => [] })
+  })
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('./')
+  const install = page.getByRole('button', { name: 'Install Strada GT' })
+  await expect(install).toHaveText('Install')
+  await install.click()
+  await expect(page.getByRole('dialog', { name: 'Install Strada GT' })).toBeVisible()
+  await click(page, 'Got it')
+  for (const outcome of ['dismissed', 'accepted']) {
+    expect(
+      await page.evaluate((choice) => {
+        const prompt = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+          prompt: async () => {
+            document.body.dataset.prompted = choice
+          },
+          userChoice: Promise.resolve({ outcome: choice }),
+        })
+        window.dispatchEvent(prompt)
+        return prompt.defaultPrevented
+      }, outcome),
+    ).toBe(true)
+    await install.click()
+    await expect(page.locator('body')).toHaveAttribute('data-prompted', outcome)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')))
+  await expect(install).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cast', exact: true })).toBeVisible()
+})
+for (const mode of ['browser', 'fullscreen', 'standalone']) {
+  test(
+    'launch in ' + mode + ' mode respects installation, a gesture and manual fullscreen exit',
+    async ({ page }) => {
+      await saveProfile(page, { touch: true })
+      await page.addInitScript((mode) => {
+        const match = window.matchMedia.bind(window)
+        window.matchMedia = (query) => {
+          const media = match(query)
+          if (query.includes('display-mode:'))
+            Object.defineProperty(media, 'matches', { value: query === '(display-mode: ' + mode + ')' })
+          return media
+        }
+        Object.defineProperty(document, 'fullscreenEnabled', { value: true })
+        HTMLElement.prototype.requestFullscreen = async function (options) {
+          document.body.dataset.requests = String(1 + Number(document.body.dataset.requests || '0'))
+          document.body.dataset.navigation = options?.navigationUI
+          document.body.dataset.activated = String(navigator.userActivation.isActive)
+        }
+      }, mode)
+      await page.goto('./')
+      await expect(page.locator('.home')).toBeVisible()
+      const install = page.locator('.install-now')
+      await expect(install).toHaveCount(mode === 'browser' ? 1 : 0)
+      await expect(page.locator('.expand')).toHaveCount(mode === 'fullscreen' ? 0 : 1)
+      await expect(page.locator('body')).not.toHaveAttribute('data-requests', /.+/)
+      await page.getByRole('button', { name: 'Start race', exact: true }).click()
+      await expect(page.locator('.race')).toBeVisible()
+      if (mode === 'standalone') {
+        await expect(page.locator('body')).toHaveAttribute('data-requests', '1')
+        await expect(page.locator('body')).toHaveAttribute('data-navigation', 'hide')
+        await expect(page.locator('body')).toHaveAttribute('data-activated', 'true')
+        await click(page, 'Pause race')
+        await click(page, 'Restart race')
+        await expect(page.locator('body')).toHaveAttribute('data-requests', '1')
+      } else await expect(page.locator('body')).not.toHaveAttribute('data-requests', /.+/)
+    },
+  )
+}

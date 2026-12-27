@@ -49,7 +49,9 @@ The [shared Cast library](https://github.com/chrisawad/cast) loads the Google se
 
 ## Install and play offline
 
-Open **Settings → Install** or use your browser's install action. On iPhone or iPad, open the game in Safari and choose **Share → Add to Home Screen**. Keep the first visit online until the game has finished downloading. The service worker caches every circuit, texture, font and the 3D engine. You can race solo without a connection. A waiting update appears on the home screen and takes effect when selected. The game needs WebGL 2.
+Choose **Install** at the top of the home screen or in **Settings**. The game opens the system install prompt when available and otherwise shows instructions. It hides Install when running as an app or when the browser reports a matching installation. On iPhone or iPad, open the game in Safari and choose **Share → Add to Home Screen**. Launch from the installed icon for fullscreen play on supported devices. If the system opens a standalone window, the game tries fullscreen once when you start or join a race. Regular browser tabs keep their usual controls. You can also choose **Enter fullscreen** from Settings where supported.
+
+Keep the first visit online until the game has finished downloading. The service worker caches every circuit, texture, font and the 3D engine. You can race solo without a connection. A waiting update appears on the home screen and takes effect when selected. The game needs WebGL 2.
 
 ## Multiplayer and storage
 

@@ -9,7 +9,7 @@ import { makeCar } from './game/drive.ts'
 import { Sound } from './game/sound.ts'
 import { tilt } from './game/tilt.ts'
 import { getTrack, isCircuit } from './game/tracks.ts'
-import { gameURL, useUpdate } from './platform.ts'
+import { expandInstalledRace, gameURL, useUpdate } from './platform.ts'
 import { Home, type Panel } from './ui/Home.tsx'
 import { Controls, Install, Modal, Records, Settings, Setup } from './ui/Dialogs.tsx'
 import { Lobby, Online } from './ui/Online.tsx'
@@ -134,6 +134,7 @@ function App() {
   }
   function start() {
     sound.start(settings.sound)
+    expandInstalledRace()
     close()
     restart((i) => i + 1)
     soloRace(true)
@@ -141,6 +142,7 @@ function App() {
   async function join(request: JoinRequest) {
     close()
     sound.start(settings.sound)
+    expandInstalledRace()
     const requestId = ++intent.current
     updateRoom({
       status: 'connecting',
