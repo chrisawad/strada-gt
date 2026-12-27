@@ -20,6 +20,7 @@ import {
 import { getTrack, type Track } from './tracks.ts'
 import { getGhost, saveResult, type Profile } from './profile.ts'
 import { DriftScore } from './drift.ts'
+import { stormAt, type Storm } from './storm.ts'
 import { Input } from './input.ts'
 import type { Sound } from './sound.ts'
 import type { PhotoView, World } from '../render/world.ts'
@@ -184,7 +185,7 @@ export class Run {
     this.report()
     this.raf = requestAnimationFrame(this.frame)
   }
-  private render(dt: number) {
+  private render(dt: number, storm?: Storm, photo?: PhotoView) {
     const finished = this.phase === 'finished'
     const rolling = finished || this.others.some((c) => c.finish)
     const visible = rolling
@@ -196,26 +197,26 @@ export class Run {
       finished ? 'Chase' : this.settings.camera,
       dt,
       this.count,
-      this.settings.reduced,
+      this.settings.reduced || !!photo,
       !!(this.session || this.ghost || rolling),
-      undefined,
+      photo,
       undefined,
       finished,
+      this.settings.reduced ? undefined : storm,
     )
   }
   photo(view?: PhotoView) {
     if (this.phase !== 'paused' || this.session) return
+    // Keep the paused instant in every shot, even when orbiting the car.
+    const storm = this.track.info.weather === 'Rain' ? stormAt(this.clock) : undefined
     if (!view) {
-      this.render(0)
+      this.render(0, storm)
       return
     }
     const offset = this.player.x + view.side
     const ledge = clamp((Math.abs(offset) - this.track.info.width + 0.3) * 0.6)
     const height = view.height + this.track.near(this.player.s).bank * view.side + ledge * 1.85
-    this.world?.draw(this.player, this.others, this.settings.camera, 0, this.count, true, !!this.ghost, {
-      ...view,
-      height,
-    })
+    this.render(0, storm, { ...view, height })
   }
   capture() {
     return new Promise<Blob>((resolve, reject) => {
@@ -381,6 +382,8 @@ export class Run {
       online.transmit(this.outbox)
       this.outbox = []
     }
+    const wet = this.track.info.weather === 'Rain'
+    const storm = wet && !c.finish ? stormAt(this.clock) : undefined
     if (!c.finish && !document.hidden) {
       const horn = u.horn ? 1 : (online?.hornVolume(c, this.track.length) ?? 0)
       this.sound.tick(
@@ -389,7 +392,8 @@ export class Run {
         this.ghost ? [] : this.others,
         this.clock >= 0,
         horn,
-        this.track.info.id === 'hakone',
+        wet,
+        storm,
       )
     }
     const crossed = c.finish && this.phase !== 'finished'
@@ -408,7 +412,7 @@ export class Run {
         )
       this.report()
     }
-    if (!this.holdCamera) this.render(dt)
+    if (!this.holdCamera) this.render(dt, storm)
     if (crossed) {
       this.raf = requestAnimationFrame(this.frame)
       return

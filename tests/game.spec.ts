@@ -365,6 +365,8 @@ test('PWA precaches a complete race on a subpath and survives a cold offline rel
       'art/phone-hakone.webp',
       'art/harbor-card.webp',
       'art/hakone-card.webp',
+      'audio/thunder-near.mp3',
+      'audio/thunder-far.mp3',
       'art/canyon.webp',
       'art/riviera.webp',
     ]),
@@ -497,6 +499,63 @@ test('both new circuits start offline and a handbrake slide earns drift points',
   await expect(page.locator('.drift-score')).toHaveCount(0)
   await expect.poll(() => speed(page), { timeout: 32000 }).toBeGreaterThan(19)
   await pressPause(page)
+  expect(errors).toEqual([])
+})
+
+test('offline lightning precedes thunder, which waits for resume and stops on mute', async ({
+  page,
+  context,
+}) => {
+  const errors = logErrors(page)
+  await page.setViewportSize({ width: 716, height: 352 })
+  await saveProfile(page, { track: 'hakone', sound: true, reduced: false, throttle: 'Auto' })
+  await page.goto('./')
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  await context.setOffline(true)
+  // Observe the real shader and audio nodes without exposing a debug API in the game.
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype
+    const locations = new WeakSet<WebGLUniformLocation>()
+    const locate = gl.getUniformLocation
+    const set = gl.uniform4f
+    gl.getUniformLocation = function (program, name) {
+      const location = locate.call(this, program, name)
+      if (location && name === 'flash') locations.add(location)
+      return location
+    }
+    let paused = false
+    gl.uniform4f = function (location, x, y, z, w) {
+      set.call(this, location, x, y, z, w)
+      if (!paused && location && locations.has(location) && w > 0) {
+        paused = true
+        queueMicrotask(() => document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' })))
+      }
+    }
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (!this.loop && this.buffer && this.buffer.duration > 4) {
+        performance.mark('thunder')
+        this.addEventListener('ended', () => performance.mark('ended'))
+      }
+      start.apply(this, args)
+    }
+  })
+  await page.reload()
+  await click(page, 'Start race')
+  await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible({ timeout: 60000 })
+  // The first sound travels for about 1.16 seconds of race time.
+  await page.waitForTimeout(1500)
+  const claps = () => page.evaluate(() => performance.getEntriesByName('thunder').length)
+  expect(await claps()).toBe(0)
+  await click(page, 'Resume')
+  await expect.poll(claps).toBe(1)
+  await page.keyboard.press('m')
+  await page.waitForFunction(() => performance.getEntriesByName('ended').length === 1)
+  const elapsed = await page.evaluate(
+    () => performance.getEntriesByName('ended')[0].startTime - performance.getEntriesByName('thunder')[0].startTime,
+  )
+  expect(elapsed).toBeLessThan(4000)
+  expect(await claps()).toBe(1)
   expect(errors).toEqual([])
 })
 

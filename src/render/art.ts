@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import type { CircuitId } from '../game/tracks.ts'
+import { lightningAtlas } from './lightning.ts'
 
 export const artUrl = (name: string) => import.meta.env.BASE_URL + 'art/' + name + '.webp'
 export type Art = Awaited<ReturnType<typeof loadArt>>
-export async function loadArt(id: CircuitId) {
+export async function loadArt(id: CircuitId, wet = false) {
   const loader = new THREE.TextureLoader()
   const load = async (name: string, tile = false) => {
     const texture = await loader.loadAsync(artUrl(name))
@@ -21,7 +22,8 @@ export async function loadArt(id: CircuitId) {
     id !== 'canyon' ? load('vegetation') : null,
     load('scrub'),
   ])
-  return { sky, road, stone, grass, leaves, shrubs }
+  const bolts = wet ? new THREE.CanvasTexture(lightningAtlas()) : null
+  return { sky, road, stone, grass, leaves, shrubs, bolts }
 }
 
 export function canvasMap(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void) {

@@ -4,6 +4,8 @@ import type { Car } from '../game/drive.ts'
 import type { Track } from '../game/tracks.ts'
 import { lampSpan } from './night.ts'
 import type { Lighting } from './light.ts'
+import { strikeHeading } from './lightning.ts'
+import type { Storm } from '../game/storm.ts'
 
 // Both the shower and the spray use a single batch each. Random initial
 // positions live on the GPU, so there is no per-drop work during a frame.
@@ -63,9 +65,10 @@ export function rainfall(track: Track, light: Lighting, compact: boolean) {
       }`,
       fragmentShader: /* glsl */ `
       varying vec2 st; varying float alpha;
+      uniform vec4 flash;
       void main(){
         float edge=1.-abs(st.x*2.-1.);
-        gl_FragColor=vec4(.83,.90,1.,alpha*edge*(1.-st.y*st.y));
+        gl_FragColor=vec4(.83,.90,1.,alpha*edge*(1.-st.y*st.y)*(1.+flash.z*.48));
       }`,
     }),
   )
@@ -113,7 +116,12 @@ export function rainfall(track: Track, light: Lighting, compact: boolean) {
   drops.renderOrder = 6
   spray.renderOrder = 4
   group.add(drops, spray)
-  function update(car: Car, camera: THREE.Camera, reduced: boolean, split: boolean) {
+  function update(car: Car, camera: THREE.Camera, reduced: boolean, split: boolean, storm?: Storm) {
+    if (storm?.cloud && !reduced) {
+      const heading = strikeHeading(track, car, storm)
+      light.flash.value.set(Math.sin(heading), Math.cos(heading), storm.cloud, storm.bolt)
+      light.fork.value = storm.strike.fork
+    } else light.flash.value.set(0, 1, 0, 0)
     const f = track.sample(car.s, car.x)
     const angle = f.heading + car.yaw
     velocity.set(Math.sin(angle), f.slope, -Math.cos(angle)).multiplyScalar(car.speed)

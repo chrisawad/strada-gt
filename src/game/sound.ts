@@ -1,7 +1,10 @@
 import { clamp, random } from './math.ts'
 import type { Car } from './drive.ts'
+import { thunderKinds, type Storm } from './storm.ts'
 
-// Vehicle effects only. A periodic combustion pulse follows the actual crank
+type ThunderClips = Partial<Record<(typeof thunderKinds)[number], AudioBuffer>>
+
+// A periodic combustion pulse follows the actual crank
 // rate, with filtered intake noise, tyre hiss and a separate exhaust voice.
 export class Sound {
   private audio?: AudioContext
@@ -12,6 +15,9 @@ export class Sound {
   private lastHit = 0
   private shift = false
   private enabled = true
+  private thunder?: ThunderClips
+  private rumble?: { source: AudioBufferSourceNode; started: number }
+  private lastThunder = -1
   start(enabled: boolean) {
     this.enabled = enabled
     if (!enabled) {
@@ -94,12 +100,57 @@ export class Sound {
       /* Silent play stays available. */
     }
   }
-  tick(c: Car, throttle: number, other: Car[], running: boolean, horn = 0, wet = false) {
+  // Only wet races need these files. Decode during the countdown and keep
+  // the buffers across restarts. A missing clip must not silence the engine.
+  private stormSound(ctx: AudioContext, output: GainNode, storm?: Storm) {
+    if (!this.thunder) {
+      const clips: ThunderClips = {}
+      this.thunder = clips
+      for (const kind of thunderKinds) {
+        void fetch(import.meta.env.BASE_URL + 'audio/thunder-' + kind + '.mp3')
+          .then((response) => response.arrayBuffer())
+          .then((bytes) => ctx.decodeAudioData(bytes))
+          .then((buffer) => {
+            clips[kind] = buffer
+          })
+          .catch(() => {})
+      }
+    }
+    if (!storm || storm.id === this.lastThunder) return
+    const { age, strike } = storm
+    const buffer = this.thunder[strike.sample]
+    if (!buffer || age < strike.delay) return
+    // Use race time instead of a wall-clock timeout. Pausing between the
+    // discharge and the clap also pauses the sound's travel time.
+    this.lastThunder = storm.id
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.playbackRate.value = strike.rate
+    const gain = ctx.createGain()
+    // Bring up the tail after the initial crack has passed.
+    const started = ctx.currentTime
+    gain.gain.setValueAtTime(2.35 * strike.level, started)
+    gain.gain.setTargetAtTime(3.45 * strike.level, started + 0.28, 0.36)
+    source.connect(gain)
+    if (ctx.createStereoPanner) {
+      const pan = ctx.createStereoPanner()
+      pan.pan.value = strike.offset
+      gain.connect(pan).connect(output)
+    } else gain.connect(output)
+    this.rumble = { source, started }
+    source.onended = () => {
+      if (source === this.rumble?.source) this.rumble = undefined
+    }
+    source.start()
+  }
+  tick(c: Car, throttle: number, other: Car[], running: boolean, horn = 0, wet = false, storm?: Storm) {
     const ctx = this.audio
+    if (!running) this.lastThunder = -1
     if (!ctx || !this.enabled || !this.master) return
     const t = ctx.currentTime
     const set = (p: AudioParam, v: number, tau = 0.055) => p.setTargetAtTime(v, t, tau)
     set(this.master.gain, 0.42)
+    if (wet) this.stormSound(ctx, this.master, storm)
     if (this.horn) set(this.horn.gain, clamp(horn) * 0.44, horn ? 0.009 : 0.04)
     const revs = running ? c.rpm : 1300 + throttle * 3450 + Math.sin(t * 9) * 127
     const load = c.shift > 0 ? 0.32 : 0.66 + 0.34 * throttle
@@ -112,10 +163,14 @@ export class Sound {
         d = distance
       }
     }
+    // Leave room for the low roll under a full-throttle engine. The same
+    // smoothing as gear changes brings it back in without a volume jump.
+    const duck = this.rumble ? 0.52 * clamp((this.rumble.started + 2.8 - t) / 1.95) : 0
     this.motors.forEach(({ osc, amp }, i) => {
       const base = i === 2 && closest ? closest.rpm : revs
       set(osc.frequency, (base / 120) * [1, 1.994, 1.37][i], 0.028)
-      set(amp.gain, i === 2 ? 0.32 * clamp(1 - d / 56) ** 2 : load * (i === 1 ? 0.31 : 0.62))
+      const volume = i === 2 ? 0.32 * clamp(1 - d / 56) ** 2 : load * (i === 1 ? 0.31 : 0.62)
+      set(amp.gain, volume * (1 - duck))
     })
     const [wind, skid, bump, intake, road, rain] = this.bands
     // Broadband patter at rest, building to the hiss of water under load.
@@ -153,6 +208,8 @@ export class Sound {
   }
   quiet() {
     if (this.audio) {
+      this.rumble?.source.stop(this.audio.currentTime + 0.09)
+      this.rumble = undefined
       this.master?.gain.setTargetAtTime(0, this.audio.currentTime, 0.026)
       this.horn?.gain.setTargetAtTime(0, this.audio.currentTime, 0.012)
     }
@@ -160,6 +217,8 @@ export class Sound {
   dispose() {
     if (this.audio) void this.audio.close().catch(() => {})
     this.audio = undefined
+    this.rumble = this.thunder = undefined
+    this.lastThunder = -1
     this.horn = this.master = undefined
     this.motors = []
     this.bands = []

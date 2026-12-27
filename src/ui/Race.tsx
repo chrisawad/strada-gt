@@ -303,7 +303,11 @@ export function Race({
           <h1 className="sr-only">
             {track.info.name} · {trial ? 'Time trial' : session ? 'Multiplayer' : 'Race'}
           </h1>
-          <div className="dash" style={{ '--hit': settings.reduced ? 0 : r.car.hit } as CSSProperties}>
+          <div
+            className="dash"
+            data-weather={track.info.weather}
+            style={{ '--hit': settings.reduced ? 0 : r.car.hit } as CSSProperties}
+          >
             <DrivingControls run={ref.current} settings={settings} countdown={r.phase === 'countdown'} />
             <div className="race-top">
               <div className="status">

@@ -10,7 +10,7 @@ Strada GT is a 3D arcade racing game for phones, tablets and computers. Choose f
 
 ## New circuits
 
-- **04 · Hakone Rain** follows 3.81 km of mountain road through cedar forests and over two red arch bridges in Japan. The wet surface reduces cornering grip and braking force by 19%. Brake early and watch for spray when following another driver.
+- **04 · Hakone Rain** follows 3.81 km of mountain road through cedar forests and over two red arch bridges in Japan. Lightning reflects in the road and bodywork. The farther away a strike is, the longer it takes to hear the thunder. The wet surface reduces cornering grip and braking force by 19%. Brake early and watch for spray when following another driver.
 - **05 · Harbor Drift** links broad hairpins on a 2.93 km night circuit in Singapore. Hold **Drift** or **Space** while turning. Release, countersteer, and slide the other way within 2.4 seconds to build up to **5×**. A hit or a trip off the pavement resets the multiplier. The drift score is personal and the best score for each solo setup is saved alongside lap records. Finish times decide the race.
 
 ## After the finish
@@ -20,6 +20,8 @@ Your car takes a cooldown lap while the standings fill in. The official clock st
 ## Start a race
 
 Select a circuit and press **Start race**. **Race setup** changes the number of laps, opponent difficulty, paint and game mode. **Settings** has the driving aids, controls, camera, speed units, sound and graphics quality. On touch screens the accelerator is on by default. The brake overrides it.
+
+Turn on **Reduce motion** in **Settings** to disable lightning flashes on your device. Thunder follows the game sound setting. When casting, audio plays on the driving device and the TV uses its own reduced motion preference. Each split-screen view follows the same storm.
 
 The **speedometer** shows road speed with a needle and a digital readout. Choose km/h or mph in **Settings** to change both. The lights above the hub follow engine revs and the gear indicator turns red just before an automatic upshift. On TV, larger one- and two-driver views get the speed dial. Smaller split-screen views keep the digital readout.
 

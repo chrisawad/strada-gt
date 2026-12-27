@@ -1,6 +1,7 @@
 import { Cooldown, paints, rankCars, type Car } from '../game/drive.ts'
 import { formatClock, clamp } from '../game/math.ts'
 import { getTrack } from '../game/tracks.ts'
+import { stormAt } from '../game/storm.ts'
 import { createWorld, type Tile, type World } from '../render/world.ts'
 import { splitGrid, toCar, validFrame, type Frame } from './protocol.ts'
 import { liteView, prepareCars } from './lite.ts'
@@ -71,6 +72,7 @@ export class Television {
   private results?: HTMLElement
   private focus = 0
   private sceneTime = 0
+  private reduced = matchMedia('(prefers-reduced-motion: reduce)')
   private key = ''
   private schedule = 0
   private timeout = 0
@@ -258,11 +260,19 @@ export class Television {
       }
     }
     this.root.className = 'running'
+    this.root.dataset.weather = track.info.weather
     this.root.style.backgroundImage = ''
     this.root.textContent = ''
     this.root.append(this.canvas!)
     this.layout()
     this.schedule = requestAnimationFrame(this.draw)
+  }
+  // All seats use the interpolated display clock, including the first
+  // frame after switching from WebGL to the lightweight renderer.
+  private storm() {
+    const frame = this.latest
+    if (frame?.stage === 'running' && !this.reduced.matches && getTrack(frame.track).info.weather === 'Rain')
+      return stormAt(this.playback.time)
   }
   private fallback() {
     if (!this.latest || !this.world || !this.canvas) return
@@ -285,11 +295,15 @@ export class Television {
     this.root.dataset.view = 'light'
     this.sizeCanvas()
     const cars = this.playback.cars
+    const storm = this.storm()
     for (const cell of this.cells)
       draw(
         cars[cell.id],
         cars.filter((_, i) => i !== cell.id),
         cell,
+        false,
+        this.sceneTime,
+        storm,
       )
   }
   private layout() {
@@ -358,6 +372,7 @@ export class Television {
     this.playback.draw(now, track)
     const results = v.stage === 'results'
     const cars = this.playback.cars
+    const storm = this.storm()
     const drawn =
       results || cars.some((c) => c.finish)
         ? this.cooldown.advance(cars, track, still ? 0 : dt, results)
@@ -380,8 +395,9 @@ export class Television {
           undefined,
           cell,
           results,
+          storm,
         )
-      else this.flat?.(c, rivals, cell, results, this.sceneTime)
+      else this.flat?.(c, rivals, cell, results, this.sceneTime, storm)
       if (results || !hud) continue
       const el = this.layers[cell.id]
       const place = 1 + this.current.filter((other) => rankCars(other, this.current[cell.id]) < 0).length

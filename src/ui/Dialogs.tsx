@@ -506,7 +506,7 @@ export function Settings({
         />
         <Switch
           title="Reduce motion"
-          small="Disables camera shake and speed zoom."
+          small="Disables camera shake, speed zoom and lightning flashes."
           active={p.reduced}
           toggle={() => change({ reduced: !p.reduced })}
         />

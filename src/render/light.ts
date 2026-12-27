@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { numeral, type Art } from './art.ts'
+import { forkCount } from '../game/storm.ts'
 import type { CircuitId } from '../game/tracks.ts'
 
 const skies = {
@@ -16,6 +17,9 @@ export function setupLight(id: CircuitId, art: Art) {
   const sun = new THREE.Vector3(Math.sin(angle), pitch, -Math.cos(angle)).normalize()
   return {
     panorama: { value: art.sky },
+    bolts: { value: art.bolts },
+    flash: { value: new THREE.Vector4(0, 1, 0, 0) },
+    fork: { value: 0 },
     skyUV: { value: new THREE.Vector3(u, h, scale) },
     sunDir: { value: sun },
     hazeColor: { value: numeral(haze) },
@@ -44,6 +48,11 @@ export type Lighting = ReturnType<typeof setupLight>
 // sampled with the same azimuth in the sky, glossy bodywork and road highlights.
 export const environment = /* glsl */ `
 uniform sampler2D panorama;
+uniform sampler2D bolts;
+// Horizontal bearing, cloud illumination and channel intensity.
+uniform vec4 flash;
+uniform float fork;
+const vec3 stormLight=vec3(.62,.77,1.);
 uniform vec3 skyUV,sunDir,hazeColor,fillLight,sunColor;
 uniform int sceneId;
 uniform float clock;
@@ -64,12 +73,27 @@ vec3 sky(vec3 ray){
     c=mix(c,hazeColor,.205*(1.-smoothstep(.025,.39,elevation)));
     c=mix(c,sceneId==3?vec3(.15,.21,.28):vec3(.075,.31,.56),smoothstep(.91,1.14,skyUV.y+elevation*skyUV.z));
   }
+  if(sceneId==3 && flash.z>0.){
+    float ahead=dot(ray.xz,vec2(flash.x,-flash.y));
+    vec2 p=vec2(dot(ray.xz,flash.yx),ray.y)/max(.1,ahead);
+    vec2 d=(p-vec2(0.,.32))*vec2(2.5,3.9);
+    // Retain the photograph's darker cloud folds within the lit cloud.
+    float halo=exp(-dot(d,d))*smoothstep(.4,.87,ahead);
+    c+=stormLight*flash.z*(.063+halo*(.12+.32*c.b))*smoothstep(-.04,.15,p.y);
+    vec2 cell=vec2(.5+p.x/.56,(p.y-.014)/.54);
+    if(ahead>.65 && min(cell.x,cell.y)>0. && max(cell.x,cell.y)<1.){
+      float arc=texture2D(bolts,vec2((cell.x+fork)/${forkCount}.0,cell.y)).a;
+      c+=flash.w*arc*vec3(1.04,1.17,1.5);
+    }
+  }
   return c;
 }
 vec3 atmosphere(vec3 color,vec3 ray,float dist) {
   if(sceneId==3){
     float rainHaze=1.-exp(-max(0.,dist-7.)*.0062);
-    return mix(color,hazeColor,rainHaze*.94);
+    vec3 haze=hazeColor+stormLight*(flash.z*.22);
+    color+=stormLight*flash.z*(.019+color*.21);
+    return mix(color,haze,rainHaze*.94);
   }
   float mist=1.-exp(-max(0.,dist-14.)*.00165);
   float flare=pow(max(0.,dot(ray,sunDir)),9.);

@@ -139,9 +139,19 @@
   user-select: none;
   pointer-events: none;
   color: #fff;
+  --shade: linear-gradient(to bottom, #00071791, transparent 22%, transparent 78%, #02071470);
   background:
-    linear-gradient(to bottom, #00071791, transparent 22%, transparent 78%, #02071470),
+    var(--shade),
     radial-gradient(ellipse at center, transparent 59%, rgb(255 45 8 / calc(0.61 * var(--hit))) 98%);
+}
+/* Keep the storm sky clear between the two clusters of instruments. */
+@container race (min-aspect-ratio: 1.121) {
+  .dash[data-weather='Rain'] {
+    --shade:
+      radial-gradient(ellipse 46% 25% at top left, #000717a8 34%, transparent),
+      radial-gradient(ellipse 47% 25% at top right, #000717a8 44%, transparent),
+      linear-gradient(transparent 78%, #02071470);
+  }
 }
 .race-top {
   position: absolute;

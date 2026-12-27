@@ -1,6 +1,8 @@
 import { paints, type Car } from '../game/drive.ts'
 import { clamp, delta, mod, TAU } from '../game/math.ts'
 import type { Track } from '../game/tracks.ts'
+import type { Storm } from '../game/storm.ts'
+import { boltSize, lightningAtlas, strikeHeading } from '../render/lightning.ts'
 import { bridges } from '../render/night.ts'
 import type { Tile } from '../render/world.ts'
 import type { Art } from '../render/art.ts'
@@ -113,7 +115,7 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
   const ctx = canvas.getContext('2d', { alpha: false })!
   const desert = track.info.id === 'canyon',
     coast = track.info.id === 'riviera',
-    wet = track.info.id === 'hakone',
+    wet = track.info.weather === 'Rain',
     port = track.info.id === 'harbor'
   // TextureLoader owns HTML images. They survive GPU disposal and can
   // go straight into Canvas without decoding a second set of textures.
@@ -124,6 +126,7 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
     cars = prepareCars(),
     trees = source(desert ? art?.shrubs : art?.leaves, desert ? 'scrub' : 'vegetation')
   const road = pavement(desert, source(art?.road, 'asphalt'), wet, port)
+  const bolts = wet ? (art?.bolts?.image ?? lightningAtlas()) : null
   const cloud = document.createElement('canvas')
   if (wet || port) {
     cloud.width = cloud.height = 64
@@ -215,7 +218,7 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
         )
     }
   }
-  return (c: Car, others: Car[], cell: Tile, results = false, clock = 0) => {
+  return (c: Car, others: Car[], cell: Tile, results = false, clock = 0, storm?: Storm) => {
     const w = canvas.width * cell.width,
       h = canvas.height * cell.height
     ctx.save()
@@ -242,6 +245,35 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
       const origin = center - u * period
       const top = horizon - panoramaH * (coast ? 0.632 : desert ? 0.514 : wet ? 0.538 : port ? 0.602 : 0.472)
       for (let i = -1; i <= 1; i++) ctx.drawImage(sky, origin + i * period, top, period + 1, panoramaH)
+    }
+    // Draw behind the ridges, bridge spans and cedars. All cells reuse the
+    // same prepainted channels, including on a mid-race switch from WebGL.
+    const strikeX = storm?.cloud
+      ? center + focal * Math.tan(strikeHeading(track, c, storm) - f.heading)
+      : center
+    if (bolts && storm?.cloud) {
+      ctx.save()
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.globalAlpha = storm.cloud
+      const y = horizon - focal * 0.32
+      const glow = ctx.createRadialGradient(strikeX, y, 0, strikeX, y, focal * 0.62)
+      glow.addColorStop(0, '#7497deaa')
+      glow.addColorStop(1, '#7196ff00')
+      ctx.fillStyle = glow
+      ctx.fillRect(0, 0, w, horizon)
+      ctx.globalAlpha = storm.bolt
+      ctx.drawImage(
+        bolts,
+        storm.strike.fork * boltSize,
+        0,
+        boltSize,
+        boltSize,
+        strikeX - focal * 0.28,
+        horizon - focal * 0.554,
+        focal * 0.56,
+        focal * 0.54,
+      )
+      ctx.restore()
     }
     const project = (distance: number, x: number) => {
       const p = track.sample(c.s + distance, x)
@@ -387,6 +419,17 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
       end = start
       last = p
     }
+    if (wet && storm?.cloud) {
+      ctx.save()
+      ctx.globalAlpha = storm.cloud
+      const shine = ctx.createLinearGradient(strikeX - focal * 0.19, 0, strikeX + focal * 0.19, 0)
+      shine.addColorStop(0, '#8cbcff00')
+      shine.addColorStop(0.5, '#bedfff4a')
+      shine.addColorStop(1, '#8cbcff00')
+      ctx.fillStyle = shine
+      ctx.fillRect(0, horizon, w, h - horizon)
+      ctx.restore()
+    }
     const visible = others
       .map((o) => ({ o, d: delta(o.s - c.s, track.length) }))
       .filter(({ d }) => d > -2 && d < 155)
@@ -397,6 +440,12 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
     }
     drawCar(c, center, area * 0.804, focal * 0.325)
     if (wet) {
+      if (storm?.cloud) {
+        ctx.globalAlpha = storm.cloud
+        ctx.fillStyle = '#b3d0ff22'
+        ctx.fillRect(0, 0, w, h)
+        ctx.globalAlpha = 1
+      }
       ctx.strokeStyle = '#d2eeff55'
       ctx.lineWidth = 1
       ctx.beginPath()

@@ -111,6 +111,11 @@ export function roadSurface(track: Track, art: Art, light: Lighting) {
       float rough=clamp(.63+grit*4.+noise.y*1.6,.08,1.);
       float jitter=distort.x*1.53;
       if(wet){
+        // The broken reflection spans more of a puddle than the rough lane.
+        float across=dot(ref.xz,flash.yx)+jitter*.18;
+        float facing=dot(ref.xz,vec2(flash.x,-flash.y));
+        c+=stormLight*flash.z*rough*(.075+.19*puddle)*smoothstep(.52,.86,facing)
+           *(1.-smoothstep(.015,.19,abs(across)));
         c+=rings*.059*(.2+puddle);
         if(dist<62.){
           float pool=0.;

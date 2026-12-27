@@ -11,6 +11,7 @@ import { tireEffects } from './effects.ts'
 import { createMirror } from './mirror.ts'
 import { behind } from '../game/mirror.ts'
 import type { Track } from '../game/tracks.ts'
+import type { Storm } from '../game/storm.ts'
 import type { CameraMode, Car } from '../game/drive.ts'
 import { clamp, damp, delta, TAU } from '../game/math.ts'
 
@@ -24,7 +25,8 @@ export async function createWorld(
   quality: Quality,
   signal: AbortSignal,
 ) {
-  const art = await loadArt(track.info.id)
+  const wet = track.info.weather === 'Rain'
+  const art = await loadArt(track.info.id, wet)
   if (signal.aborted) throw new DOMException('Scene closed', 'AbortError')
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -44,7 +46,6 @@ export async function createWorld(
   const shadow = bakeShadows(renderer, scene, light, center, compact)
   const road = roadSurface(track, art, light)
   scene.add(backdrop(light), road)
-  const wet = track.info.id === 'hakone'
   const rain = wet ? rainfall(track, light, compact) : null
   if (rain) scene.add(rain.group)
   const closeKit = carKit(true),
@@ -110,6 +111,7 @@ export async function createWorld(
     photo?: PhotoView,
     tile?: Tile,
     results = false,
+    storm?: Storm,
   ) {
     if (!tile?.id) resize()
     if (tile) {
@@ -247,7 +249,7 @@ export async function createWorld(
         if (gap < 84 && opacity > 0.65) cast(model, rival)
       }
     }
-    rain?.update(c, camera, reduced && (!photo || results), !!tile && tile.width * tile.height < 1)
+    rain?.update(c, camera, reduced && (!photo || results), !!tile && tile.width * tile.height < 1, storm)
     light.reflecting.value = 0
     if (reflectionPass && !tile && scale > 0.77) reflectionPass.render(camera, f)
     renderer.render(scene, camera)
