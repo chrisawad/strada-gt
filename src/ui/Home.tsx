@@ -24,8 +24,8 @@ import {
 } from 'lucide-react'
 import { circuits, getTrack, type CircuitId } from '../game/tracks.ts'
 import { CastButton } from './Cast.tsx'
-import { gameURL, sendLink, useFullscreen, useInstall } from '../platform.ts'
-import type { Preferences } from './Dialogs.tsx'
+import { expandGame, gameURL, sendLink, useFullscreen, useInstall } from '../platform.ts'
+import { Modal, type Preferences } from './Dialogs.tsx'
 import { FastForward, Logo } from './Logo.tsx'
 
 export type Panel = 'setup' | 'settings' | 'online' | 'records' | 'install' | 'controls' | 'share' | null
@@ -51,6 +51,40 @@ export function Country({ country }: { country: string }) {
     </span>
   )
 }
+export function FullscreenButton() {
+  const { full, supported, toggle } = useFullscreen()
+  const [help, showHelp] = useState(false)
+  const close = () => showHelp(false)
+  return (
+    <>
+      <button
+        type="button"
+        className="icon expand"
+        aria-label={full ? 'Exit fullscreen' : 'Fullscreen'}
+        onClick={() => {
+          if (!supported) showHelp(true)
+          else void toggle().catch(() => showHelp(true))
+        }}
+      >
+        {full ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
+        <span>{full ? 'Exit' : 'Fullscreen'}</span>
+      </button>
+      {help && (
+        <Modal title="Fullscreen" icon={<Maximize aria-hidden="true" />} close={close}>
+          <p>
+            {supported
+              ? 'Your browser blocked fullscreen. Try again or use its fullscreen menu.'
+              : 'This browser can’t switch to fullscreen here. Open Strada GT from its installed app icon for the largest view.'}
+          </p>
+          {!supported && <p>On iPhone or iPad, use Share → Add to Home Screen in Safari.</p>}
+          <button className="primary" onClick={close}>
+            Got it
+          </button>
+        </Modal>
+      )}
+    </>
+  )
+}
 export function Home({
   settings: p,
   change,
@@ -64,7 +98,6 @@ export function Home({
   update?: () => Promise<void>
   notify: (text: string) => void
 }) {
-  const { full, supported, toggle } = useFullscreen()
   const install = useInstall()
   const [switching, setSwitching] = useState(false)
   const track = getTrack(p.track)
@@ -87,6 +120,7 @@ export function Home({
       if (document.querySelector('dialog[open]') || event.metaKey || event.altKey || event.ctrlKey) return
       if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
         event.preventDefault()
+        expandGame()
         const i = circuits.indexOf(c)
         const offset = event.key === 'ArrowRight' ? 1 : -1
         const id = circuits[(i + offset + circuits.length) % circuits.length].id
@@ -99,14 +133,20 @@ export function Home({
     return () => window.removeEventListener('keydown', key)
   })
   return (
-    <div className="home">
+    <div
+      className="home"
+      onClick={(event) => {
+        // Keep the browser's user activation available for Install, Share and Cast.
+        if (!(event.target as Element).closest('.menu-tools')) expandGame()
+      }}
+    >
       <Cover id={p.track} />
       <header className="top-bar">
         <h1>
           <Logo />
         </h1>
         <nav className="menu-tools" aria-label="Game">
-          {!install.installed && (
+          {install.showInstall && (
             <button
               type="button"
               className="icon install-now"
@@ -154,15 +194,7 @@ export function Home({
             >
               {p.sound ? <Volume2 /> : <VolumeX />}
             </button>
-            {supported && (
-              <button
-                className="icon expand"
-                aria-label={full ? 'Exit fullscreen' : 'Fullscreen'}
-                onClick={() => toggle().catch(() => notify('Fullscreen unavailable'))}
-              >
-                {full ? <Minimize /> : <Maximize />}
-              </button>
-            )}
+            <FullscreenButton />
             <button className="icon" aria-label="Settings" onClick={() => open('settings')}>
               <Settings />
             </button>

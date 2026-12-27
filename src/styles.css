@@ -31,8 +31,8 @@
   --pad: clamp(24px, 4.35vw, 114px);
   --left: max(var(--pad), env(safe-area-inset-left));
   --right: max(var(--pad), env(safe-area-inset-right));
-  --bottom: max(5.6dvh, env(safe-area-inset-bottom));
-  --top: max(4.2dvh, env(safe-area-inset-top));
+  --bottom: max(5.6svh, env(safe-area-inset-bottom));
+  --top: max(4.2svh, env(safe-area-inset-top));
   font-family: var(--type);
   color: var(--paper);
   background: var(--ink);
@@ -130,9 +130,14 @@ button svg {
   flex-direction: column;
   isolation: isolate;
   position: relative;
+  /* Browser bars settle after a refresh. Keep the lobby on the stable
+     viewport and let the race canvas track the dynamic viewport. */
   min-block-size: 100vh;
-  min-block-size: 100dvh;
-  padding: var(--top) var(--right) var(--bottom) var(--left);
+  min-block-size: 100svh;
+  padding: max(var(--top), env(safe-area-max-inset-top, 0px))
+    max(var(--right), env(safe-area-max-inset-right, 0px))
+    max(var(--bottom), env(safe-area-max-inset-bottom, 0px))
+    max(var(--left), env(safe-area-max-inset-left, 0px));
   background: #080b10;
 }
 .cover,
@@ -154,6 +159,8 @@ button svg {
   block-size: 100%;
   object-fit: cover;
   object-position: 89% 52%;
+}
+.home:has(.swap) .cover img {
   animation: reveal 0.46s ease-out;
 }
 .home::after,
@@ -195,10 +202,12 @@ button svg {
   justify-content: space-between;
 }
 .top-bar {
+  container: lobby-bar / inline-size;
   gap: 16px;
 }
 .top-bar h1 {
-  min-width: 0;
+  flex: none;
+  max-inline-size: calc(100cqw - 170px);
 }
 .wordmark {
   max-width: 100%;
@@ -207,7 +216,14 @@ button svg {
   filter: drop-shadow(0 2px 8px #0004);
 }
 .menu-tools {
-  gap: clamp(7px, 0.78vw, 16px);
+  --tools-gap: clamp(7px, 0.78vw, 16px);
+  flex: 1;
+  min-inline-size: 0;
+  justify-content: flex-end;
+  gap: var(--tools-gap);
+}
+.menu-tools > * {
+  flex: none;
 }
 .icon,
 .tune {
@@ -246,6 +262,16 @@ button svg {
 .share svg {
   width: 1.27em;
 }
+.icon.expand {
+  inline-size: max(var(--size), 8.9em);
+  border-radius: 999px;
+  font-size: clamp(14px, 1.04vw, 18px);
+  font-weight: 650;
+  gap: 0.5em;
+}
+.expand svg {
+  width: 1.25em;
+}
 .install-now {
   border-color: #ffdc298c;
   background: #141411b8;
@@ -259,9 +285,9 @@ button svg {
 }
 .selection {
   margin-block-start: auto;
-  padding-block-start: clamp(145px, 26dvh, 440px);
+  padding-block-start: clamp(145px, 26svh, 440px);
   display: grid;
-  gap: clamp(22px, 3.55dvh, 62px);
+  gap: clamp(22px, 3.55svh, 62px);
 }
 .track-copy {
   justify-self: start;
@@ -356,7 +382,7 @@ button svg {
   inset: 17% 43%;
 }
 .track-copy h2 {
-  font: italic 800 clamp(62px, min(7.6vw, 12.2dvh), 174px) / 0.98 var(--display);
+  font: italic 800 clamp(62px, min(7.6vw, 12.2svh), 174px) / 0.98 var(--display);
   text-transform: uppercase;
   letter-spacing: -0.024em;
   color: white;
@@ -399,7 +425,7 @@ button svg {
 }
 .launch {
   --lean: -8deg;
-  --h: clamp(81px, min(7.6vw, 12.9dvh), 142px);
+  --h: clamp(81px, min(7.6vw, 12.9svh), 142px);
   gap: clamp(24px, 4vw, 96px);
 }
 .courses {
@@ -486,7 +512,7 @@ button svg {
   --skew: var(--lean);
   height: calc(var(--h) * 0.89);
   border-radius: var(--radius);
-  font: italic 800 clamp(22px, min(2.17vw, 3.85dvh), 50px) / 1 var(--display);
+  font: italic 800 clamp(22px, min(2.17vw, 3.85svh), 50px) / 1 var(--display);
   letter-spacing: 0.018em;
   text-transform: uppercase;
   transform: skewX(var(--skew));
@@ -504,7 +530,7 @@ button svg {
 .multiplayer {
   border: 1px solid #ffffff50;
   background: #1b2029ca;
-  font-size: clamp(19px, min(1.78vw, 3.3dvh), 43px);
+  font-size: clamp(19px, min(1.78vw, 3.3svh), 43px);
   padding-inline: 1.24em;
 }
 .multiplayer svg {
@@ -568,7 +594,7 @@ button svg {
 }
 @media (max-width: 880px) {
   .selection {
-    gap: 3.4dvh;
+    gap: 3.4svh;
   }
   .launch {
     --h: clamp(57px, 8.15vw, 72px);
@@ -583,7 +609,7 @@ button svg {
     min-inline-size: 7.9em;
   }
   .menu-tools {
-    gap: 6px;
+    --tools-gap: 6px;
   }
   .icon {
     --size: 44px;
@@ -595,13 +621,13 @@ button svg {
 @media (max-aspect-ratio: 1.12) {
   :root {
     --pad: 6vw;
-    --bottom: max(4.6dvh, env(safe-area-inset-bottom));
+    --bottom: max(4.6svh, env(safe-area-inset-bottom));
   }
   .launch {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 3dvh;
-    --h: clamp(60px, min(13.2vw, 11dvh), 110px);
+    gap: 3svh;
+    --h: clamp(60px, min(13.2vw, 11svh), 110px);
   }
   .courses,
   .start-actions {
@@ -619,7 +645,7 @@ button svg {
     font-size: clamp(25px, 4vw, 39px);
     min-inline-size: 0;
     padding-inline: 0.45em;
-    block-size: clamp(60px, 9.2dvh, 96px);
+    block-size: clamp(60px, 9.2svh, 96px);
     flex: 1;
   }
   .multiplayer {
@@ -641,11 +667,11 @@ button svg {
     );
   }
   .selection {
-    gap: 3dvh;
-    padding-block-start: 21dvh;
+    gap: 3svh;
+    padding-block-start: 21svh;
   }
   .track-copy h2 {
-    font-size: clamp(58px, min(11.9vw, 10dvh), 105px);
+    font-size: clamp(58px, min(11.9vw, 10svh), 105px);
   }
   .country-row {
     font-size: clamp(11px, 1.65vw, 16px);
@@ -688,15 +714,11 @@ button svg {
   }
 }
 @media (max-width: 640px) {
-  .home .expand,
   .audio-tool {
     display: none;
   }
   .wordmark {
     inline-size: clamp(132px, 40vw, 212px);
-  }
-  .menu-tools {
-    gap: 6px;
   }
   .top-bar {
     gap: 6px;
@@ -719,8 +741,8 @@ button svg {
 @media (max-width: 640px) and (max-aspect-ratio: 1.12) {
   :root {
     --pad: 5.5vw;
-    --top: max(2.6dvh, env(safe-area-inset-top));
-    --bottom: max(3.6dvh, env(safe-area-inset-bottom));
+    --top: max(2.6svh, env(safe-area-inset-top));
+    --bottom: max(3.6svh, env(safe-area-inset-bottom));
   }
   .cover {
     background: #1a1e26;
@@ -741,11 +763,11 @@ button svg {
     );
   }
   .selection {
-    gap: 2.35dvh;
+    gap: 2.35svh;
   }
   .launch {
-    --h: clamp(58px, min(17vw, 10dvh), 92px);
-    gap: 2.35dvh;
+    --h: clamp(58px, min(17vw, 10svh), 92px);
+    gap: 2.35svh;
   }
   .track-copy {
     inline-size: 100%;
@@ -756,7 +778,7 @@ button svg {
     font-size: 11.5px;
   }
   .track-copy h2 {
-    font-size: clamp(45px, min(14vw, 8.45dvh), 78px);
+    font-size: clamp(45px, min(14vw, 8.45svh), 78px);
     margin: 0.16em 0 0.13em;
   }
   .track-stats {
@@ -788,7 +810,7 @@ button svg {
     font-size: clamp(21px, 5.8vw, 33px);
   }
   .race-button {
-    block-size: clamp(55px, 8.2dvh, 78px);
+    block-size: clamp(55px, 8.2svh, 78px);
     --radius: 7px;
   }
   .selected {
@@ -812,7 +834,7 @@ button svg {
     margin-inline: -1.2vw;
   }
   .menu-tools {
-    gap: 4px;
+    --tools-gap: 4px;
   }
   .install-now,
   .share {
@@ -836,7 +858,7 @@ button svg {
     width: 14px;
   }
 }
-@media (min-width: 641px) and (max-width: 810px) {
+@media (min-width: 641px) and (max-width: 880px) {
   .top-bar {
     gap: 8px;
   }
@@ -848,9 +870,19 @@ button svg {
     margin: 0;
   }
 }
-/* Keep Share and the tools anchored while the browser checks installation.
-   On narrow screens use a second row even if Install is already hidden. */
-@media (max-width: 544px), (max-width: 724px) and (max-aspect-ratio: 1.28) {
+/* Plan for the full set of buttons regardless of installation or update
+   state. The available space already excludes the phone's safe areas. */
+@container lobby-bar (max-width: 805px) {
+  .icon.expand {
+    inline-size: 110px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .expand svg {
+    width: 16px;
+  }
+}
+@container lobby-bar (max-width: 710px) {
   .top-bar .wordmark {
     inline-size: min(41vw, 192px);
   }
@@ -863,7 +895,18 @@ button svg {
     top: calc(100% + 6px);
   }
   .menu-tools .update {
-    position: static;
+    inset: 0 calc(100% + var(--tools-gap)) auto auto;
+  }
+}
+@container lobby-bar (max-width: 410px) {
+  .room-menu .icon.expand {
+    inline-size: var(--size);
+  }
+  .room-menu .expand svg {
+    width: 19px;
+  }
+  .room-menu .expand span {
+    display: none;
   }
 }
 @media (max-aspect-ratio: 0.88) {
@@ -874,8 +917,8 @@ button svg {
 @media (max-height: 570px) and (min-aspect-ratio: 1.121) {
   :root {
     --pad: 4vw;
-    --bottom: max(5.2dvh, env(safe-area-inset-bottom));
-    --top: max(3.4dvh, env(safe-area-inset-top));
+    --bottom: max(5.2svh, env(safe-area-inset-bottom));
+    --top: max(3.4svh, env(safe-area-inset-top));
   }
   .cover img {
     block-size: 100%;
@@ -890,15 +933,15 @@ button svg {
     inline-size: clamp(148px, 23vw, 236px);
   }
   .selection {
-    padding-block-start: 6dvh;
-    gap: 2.3dvh;
+    padding-block-start: 6svh;
+    gap: 2.3svh;
   }
   .country-row {
     font-size: 10px;
     gap: 7px;
   }
   .track-copy h2 {
-    font-size: clamp(38px, 11.3dvh, 60px);
+    font-size: clamp(38px, 11.3svh, 60px);
     margin: 0.1em 0 0;
   }
   .track-stats {
@@ -915,7 +958,7 @@ button svg {
     inset: -6px 0;
   }
   .launch {
-    --h: clamp(46px, 13.8dvh, 74px);
+    --h: clamp(46px, 13.8svh, 74px);
   }
   .course {
     height: var(--h);
@@ -942,11 +985,11 @@ button svg {
 }
 @media (max-height: 600px) and (max-aspect-ratio: 1.12) {
   .selection {
-    padding-block-start: 4dvh;
-    gap: 1.7dvh;
+    padding-block-start: 4svh;
+    gap: 1.7svh;
   }
   .launch {
-    gap: 1.9dvh;
+    gap: 1.9svh;
   }
   .cover img {
     block-size: 60%;
@@ -970,6 +1013,9 @@ button svg {
   }
 }
 @media (max-width: 536px) and (min-aspect-ratio: 1.121) {
+  .launch {
+    gap: 1.6vw;
+  }
   .race-button svg {
     display: none;
   }

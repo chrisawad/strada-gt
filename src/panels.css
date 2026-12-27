@@ -98,7 +98,7 @@
     padding-inline: 0.65em;
   }
   .menu-tools {
-    gap: 4px;
+    --tools-gap: 4px;
   }
   .room-menu .secondary {
     padding-inline: 10px;
@@ -106,7 +106,7 @@
 }
 @media (max-width: 352px) and (max-aspect-ratio: 1.12) {
   .menu-tools {
-    gap: 2px;
+    --tools-gap: 2px;
   }
   .menu-tools .share {
     padding-inline: 0.55em;
@@ -469,6 +469,13 @@ kbd {
 }
 .session-screen .top-bar {
   margin-block-end: 28px;
+}
+.session-screen .wordmark {
+  flex-shrink: 1;
+  min-inline-size: 0;
+}
+.room-menu {
+  flex: none;
 }
 .session-screen .secondary {
   background: #1e222c;

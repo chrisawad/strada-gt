@@ -54,7 +54,7 @@ test('the menu fits desktops, tablets, narrow phones and short landscape', async
     const bad = await page.evaluate(() => {
       return [
         ...document.querySelectorAll<HTMLElement>(
-          '.install-now, .cast-tool, .share, .records-tool, [aria-label="Settings"], .tune, .race-button, .course, .wordmark, .track-copy h2',
+          '.install-now, .cast-tool, .share, .records-tool, .expand, [aria-label="Settings"], .tune, .race-button, .course, .wordmark, .track-copy h2',
         ),
       ]
         .filter((el) => {
@@ -62,6 +62,7 @@ test('the menu fits desktops, tablets, narrow phones and short landscape', async
           const x = b.left + b.width / 2,
             y = b.top + b.height / 2
           return (
+            (el.matches('.expand') && (b.width < 44 || b.height < 44)) ||
             b.width < 15 ||
             b.height < 8 ||
             b.left < -0.5 ||
@@ -104,41 +105,104 @@ test('the menu fits desktops, tablets, narrow phones and short landscape', async
   expect(errors).toEqual([])
 })
 
-test('the five circuit choices and start controls hold their positions through a cold reload', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 568, height: 320 })
+test('lobby stays fixed from the first frame through refresh, fonts and installation', async ({ page }) => {
+  await saveProfile(page, { track: 'harbor' })
   await page.addInitScript(() => {
+    // Force the optional button to arrive after the lobby is mounted.
+    Object.defineProperty(navigator, 'getInstalledRelatedApps', {
+      value: () => new Promise((resolve) => Object.assign(window, { checked: () => resolve([]) })),
+    })
     const observer = new MutationObserver(() => {
       if (!document.querySelector('.start-actions')) return
       observer.disconnect()
       const snapshot = () =>
-        ['.course', '.number', '.track-stats>span', '.tune', '.race-button'].flatMap((selector) =>
-          [...document.querySelectorAll(selector)].map((el) => {
-            const { x, y, width, height } = el.getBoundingClientRect()
-            return [x, y, width, height]
-          }),
-        )
-      Object.assign(window, { initialMenu: snapshot(), readMenu: snapshot })
+        [
+          ...document.querySelectorAll(
+            '.top-bar, .wordmark, .menu-tools, .share, .menu-icons, .menu-icons button, .cover img, .country-row, .track-copy h2, .course, .number, .track-stats > span, .tune, .race-button',
+          ),
+        ].map((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect()
+          return [x, y, width, height]
+        })
+      const initial = JSON.stringify(snapshot())
+      const check = () => {
+        if (JSON.stringify(snapshot()) !== initial) document.body.dataset.shifted = 'true'
+        else requestAnimationFrame(check)
+      }
+      requestAnimationFrame(check)
     })
     observer.observe(document, { subtree: true, childList: true })
   })
   await page.goto('./')
-  await click(page, '05 Harbor Drift')
-  await page.reload()
-  await expect(page.getByRole('heading', { name: 'Harbor Drift' })).toBeVisible()
-  await expect(page.locator('.course')).toHaveCount(5)
-  const [initial, settled] = await page.evaluate(async () => {
-    await document.fonts.ready
-    const menu = window as typeof window & { initialMenu: number[][]; readMenu(): number[][] }
-    return [menu.initialMenu, menu.readMenu()]
-  })
-  expect(initial).toHaveLength(16)
-  expect(settled).toEqual(initial)
-  for (const [, , width, height] of settled.slice(0, 5)) {
-    expect(width).toBeGreaterThanOrEqual(44)
-    expect(height).toBeGreaterThanOrEqual(44)
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [568, 320],
+    [844, 390],
+    [1366, 768],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Harbor Drift' })).toBeVisible()
+    await page.waitForFunction(() => 'checked' in window)
+    await page.evaluate(() => (window as typeof window & { checked(): void }).checked())
+    await expect(page.locator('.install-now')).toBeVisible()
+    await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')))
+    await expect(page.locator('.install-now')).toHaveCount(0)
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      await Promise.all([...document.images].map((img) => img.decode()))
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
+    await expect(page.locator('body')).not.toHaveAttribute('data-shifted', 'true')
+    const cards = await page.locator('.course').evaluateAll((all) =>
+      all.map((el) => {
+        const { width, height } = el.getBoundingClientRect()
+        return Math.min(width, height)
+      }),
+    )
+    expect(cards).toHaveLength(5)
+    expect(Math.min(...cards)).toBeGreaterThanOrEqual(44)
   }
+})
+
+test.describe('mobile lobby', () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } })
+  test('revealing phone bars preserves the lobby geometry and safe areas', async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page)
+    const insets = { topMax: 48, bottomMax: 42 }
+    await page.goto('./')
+    await expect(page.locator('.home')).toBeVisible()
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets })
+    await cdp.send('Emulation.setSmallViewportHeightDifferenceOverride', { difference: 60 })
+    const layout = () =>
+      page
+        .locator('.top-bar,.share,.expand,.cover img,.selection,.course,.race-button')
+        .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))
+    const before = await layout()
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { ...insets, top: 48, bottom: 42 } })
+    await page.setViewportSize({ width: 390, height: 784 })
+    await cdp.send('Emulation.setSmallViewportHeightDifferenceOverride', { difference: 0 })
+    expect(await layout()).toEqual(before)
+    expect((await page.locator('.top-bar').boundingBox())!.y).toBeGreaterThanOrEqual(48)
+    expect(before.at(-1)!.bottom).toBeLessThanOrEqual(784 - 42)
+  })
+
+  test('the lobby button enters and exits fullscreen without moving the toolbar', async ({ page }) => {
+    await page.goto('./')
+    const button = page.locator('.expand')
+    await expect(button).toHaveText('Fullscreen')
+    const rect = await button.boundingBox()
+    await button.tap()
+    await expect(button).toHaveAccessibleName('Exit fullscreen')
+    expect(await page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true)
+    await expect.poll(() => button.boundingBox()).toEqual(rect)
+    await button.tap()
+    await expect(button).toHaveAccessibleName('Fullscreen')
+    await page.locator('#track-hakone').tap()
+    await expect(page.locator('h2')).toHaveText('Hakone Rain')
+    expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false)
+  })
 })
 
 test('personal records distinguish a first win and a first attempt', async ({ page }) => {
@@ -382,12 +446,14 @@ test.describe('touch driving', () => {
     await expect(page.locator('.dial rect.on')).toHaveCount(0)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await expect(page.locator('[data-pedal].held')).toHaveCount(0)
+    await page.evaluate(() => document.exitFullscreen())
     await page.setViewportSize({ width: 568, height: 320 })
     await expect(page.getByRole('button', { name: 'Steer left' })).toBeInViewport({ ratio: 0.99 })
     await expect(page.getByRole('button', { name: 'Brake', exact: true })).toBeInViewport({ ratio: 0.99 })
     await click(page, 'Pause race')
     await click(page, 'Restart race')
     await expect(page.locator('.dash')).toBeVisible({ timeout: 60000 })
+    expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false)
     await click(page, 'Pause race')
     await click(page, 'Main menu')
     await expect(page.locator('.home')).toBeVisible()
@@ -477,9 +543,10 @@ test('Install stays in the top bar with instructions or a native prompt until in
 })
 for (const mode of ['browser', 'fullscreen', 'standalone']) {
   test(
-    'launch in ' + mode + ' mode respects installation, a gesture and manual fullscreen exit',
+    'launch in ' + mode + ' mode uses the first game action and honors fullscreen exit',
     async ({ page }) => {
       await saveProfile(page, { touch: true })
+      await page.setViewportSize({ width: 360, height: 640 })
       await page.addInitScript((mode) => {
         const match = window.matchMedia.bind(window)
         window.matchMedia = (query) => {
@@ -488,29 +555,75 @@ for (const mode of ['browser', 'fullscreen', 'standalone']) {
             Object.defineProperty(media, 'matches', { value: query === '(display-mode: ' + mode + ')' })
           return media
         }
-        Object.defineProperty(document, 'fullscreenEnabled', { value: true })
-        HTMLElement.prototype.requestFullscreen = async function (options) {
+        Object.defineProperty(navigator, 'share', { value: async () => {} })
+        const request = HTMLElement.prototype.requestFullscreen
+        HTMLElement.prototype.requestFullscreen = function (options) {
           document.body.dataset.requests = String(1 + Number(document.body.dataset.requests || '0'))
           document.body.dataset.navigation = options?.navigationUI
           document.body.dataset.activated = String(navigator.userActivation.isActive)
+          return request.call(this, options)
         }
       }, mode)
       await page.goto('./')
-      await expect(page.locator('.home')).toBeVisible()
-      const install = page.locator('.install-now')
-      await expect(install).toHaveCount(mode === 'browser' ? 1 : 0)
-      await expect(page.locator('.expand')).toHaveCount(mode === 'fullscreen' ? 0 : 1)
+      const button = page.locator('.expand')
+      await expect(button).toBeVisible()
+      await expect(page.locator('.install-now')).toHaveCount(mode === 'browser' ? 1 : 0)
+      await click(page, 'Share')
       await expect(page.locator('body')).not.toHaveAttribute('data-requests', /.+/)
-      await page.getByRole('button', { name: 'Start race', exact: true }).click()
+      await click(page, '03 Alpine Pass')
+      await expect(button).toHaveAccessibleName('Exit fullscreen')
+      await expect(page.locator('body')).toHaveAttribute('data-navigation', 'hide')
+      await expect(page.locator('body')).toHaveAttribute('data-activated', 'true')
+      await page.evaluate(() => document.exitFullscreen())
+      await expect(button).toHaveAccessibleName('Fullscreen')
+      await click(page, 'Start race')
       await expect(page.locator('.race')).toBeVisible()
-      if (mode === 'standalone') {
-        await expect(page.locator('body')).toHaveAttribute('data-requests', '1')
-        await expect(page.locator('body')).toHaveAttribute('data-navigation', 'hide')
-        await expect(page.locator('body')).toHaveAttribute('data-activated', 'true')
-        await click(page, 'Pause race')
-        await click(page, 'Restart race')
-        await expect(page.locator('body')).toHaveAttribute('data-requests', '1')
-      } else await expect(page.locator('body')).not.toHaveAttribute('data-requests', /.+/)
+      await expect(page.locator('body')).toHaveAttribute('data-requests', '1')
+      expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false)
     },
   )
 }
+
+for (const blocked of [false, true]) {
+  test(
+    blocked ? 'a denied launch can retry on the first tap' : 'a permitted launch expands without a tap',
+    async ({ page, baseURL }) => {
+      const cdp = await page.context().newCDPSession(page)
+      const { targetInfo } = await cdp.send('Target.getTargetInfo')
+      await cdp.send('Browser.setPermission', {
+        permission: { name: 'fullscreen', allowWithoutGesture: true },
+        setting: 'granted',
+        origin: new URL(baseURL!).origin,
+        browserContextId: targetInfo.browserContextId,
+      })
+      await page.addInitScript((blocked) => {
+        Object.defineProperty(navigator, 'standalone', { value: true })
+        const request = HTMLElement.prototype.requestFullscreen
+        HTMLElement.prototype.requestFullscreen = async function (options) {
+          if (!navigator.userActivation.isActive) {
+            document.body.dataset.automatic = 'true'
+            if (blocked) throw new Error('Activation required')
+          }
+          return request.call(this, options)
+        }
+      }, blocked)
+      await page.goto('./')
+      await expect(page.locator('body')).toHaveAttribute('data-automatic', 'true')
+      if (blocked) {
+        await expect(page.locator('.expand')).toHaveAccessibleName('Fullscreen')
+        await click(page, '02 Red Canyon')
+      }
+      await expect(page.locator('.expand')).toHaveAccessibleName('Exit fullscreen')
+      expect(await page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true)
+    },
+  )
+}
+
+test('browsers without element fullscreen get actionable help in the lobby', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(document, 'fullscreenEnabled', { value: false }))
+  await page.goto('./')
+  await click(page, 'Fullscreen')
+  await expect(page.getByRole('dialog', { name: 'Fullscreen' })).toContainText('Add to Home Screen')
+  await click(page, 'Got it')
+  await expect(page.locator('.home')).toBeVisible()
+})

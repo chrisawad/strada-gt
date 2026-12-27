@@ -7,7 +7,7 @@ import { validName, type Profile } from '../game/profile.ts'
 import type { JoinRequest, RoomView, Session } from '../online/session.ts'
 import { Choice, DriverName, Modal, Paints, type Preferences } from './Dialogs.tsx'
 import { CastButton } from './Cast.tsx'
-import { Cover, Country } from './Home.tsx'
+import { Cover, Country, FullscreenButton } from './Home.tsx'
 import { FastForward, Logo } from './Logo.tsx'
 
 export function Online({
@@ -241,6 +241,7 @@ export function Lobby({
         <Logo />
         <div className="room-menu">
           <CastButton compact />
+          <FullscreenButton />
           <button className="secondary" onClick={leave}>
             <LogOut /> Leave
           </button>

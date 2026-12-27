@@ -13,6 +13,12 @@ const motion = (p: Page, beta: number, gamma: number, angle = 0) =>
   )
 const active = (p: Page, button: string) => p.locator('[data-pedal="' + button + '"].held')
 
+// Chrome only lets the test runner resize a regular window.
+async function allowRotation(page: Page) {
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true)
+  await page.evaluate(() => document.exitFullscreen())
+}
+
 async function phone(p: Page, permission: 'denied' | 'granted') {
   await p.addInitScript((allow) => {
     const state = window as any
@@ -76,6 +82,7 @@ test('tilt calibration, screen rotation, thumb override and sliding across contr
   await expect(page.locator('[data-pedal].held')).toHaveCount(0)
   await motion(page, 0, 8)
   await expect(active(page, 'left')).toHaveCount(1)
+  await allowRotation(page)
   await page.setViewportSize({ width: 844, height: 390 })
   await motion(page, 3, 0, 90)
   await expect(page.locator('[data-pedal].held')).toHaveCount(0)
@@ -146,6 +153,7 @@ test('the full race surface steers by click, hold and swipe without capturing pe
   await expect(page.locator('.pedals [data-pedal="left"], .pedals [data-pedal="right"]')).toHaveCount(0)
   const zones = page.locator('.steer-zone')
   await expect(zones).toHaveCount(2)
+  await allowRotation(page)
   for (const [width, height] of [
     [390, 844],
     [320, 568],

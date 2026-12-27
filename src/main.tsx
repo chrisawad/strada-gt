@@ -9,7 +9,7 @@ import { makeCar } from './game/drive.ts'
 import { Sound } from './game/sound.ts'
 import { tilt } from './game/tilt.ts'
 import { getTrack, isCircuit } from './game/tracks.ts'
-import { expandInstalledRace, gameURL, useUpdate } from './platform.ts'
+import { expandGame, gameURL, prepareFullscreen, prepareInstall, useUpdate } from './platform.ts'
 import { Home, type Panel } from './ui/Home.tsx'
 import { Controls, Install, Modal, Records, Settings, Setup } from './ui/Dialogs.tsx'
 import { Lobby, Online } from './ui/Online.tsx'
@@ -45,6 +45,7 @@ function takeInvite() {
 // Clear the private link before the first paint, including the short period
 // when the two menu fonts are decoding.
 const initialInvite = takeInvite()
+void prepareFullscreen()
 function App() {
   const [settings, set] = useState(loadProfile)
   const [invite, invitation] = useState(initialInvite)
@@ -144,7 +145,7 @@ function App() {
   }
   function start() {
     sound.start(settings.sound)
-    expandInstalledRace()
+    expandGame()
     close()
     restart((i) => i + 1)
     soloRace(true)
@@ -152,7 +153,7 @@ function App() {
   async function join(request: JoinRequest) {
     close()
     sound.start(settings.sound)
-    expandInstalledRace()
+    expandGame()
     const requestId = ++intent.current
     updateRoom({
       status: 'connecting',
@@ -250,10 +251,8 @@ function App() {
 }
 // Both faces are embedded in the game stylesheet. Decode them before
 // measuring the first menu, so fallback glyph widths never move the grid.
-const mount = () => createRoot(document.getElementById('root')!).render(<App />)
-if (document.fonts) {
-  void Promise.allSettled([
-    document.fonts.load('italic 800 24px Barlow'),
-    document.fonts.load('600 16px Inter'),
-  ]).then(mount)
-} else mount()
+void Promise.allSettled([
+  prepareInstall(),
+  document.fonts?.load('italic 800 24px Barlow'),
+  document.fonts?.load('600 16px Inter'),
+]).then(() => createRoot(document.getElementById('root')!).render(<App />))

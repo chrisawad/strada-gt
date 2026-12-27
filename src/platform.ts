@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
 type RelatedApp = { platform: string; url?: string; id?: string }
@@ -12,66 +12,82 @@ const launchedAsApp =
   matchMedia('(display-mode: minimal-ui)').matches ||
   !!(navigator as Navigator & { standalone?: boolean }).standalone
 let installed = launchedAsApp
-const changed = () => window.dispatchEvent(new Event('installstate'))
+const nav = navigator as Navigator & { getInstalledRelatedApps?: () => Promise<RelatedApp[]> }
+export const gameURL = () => new URL('./', location.href).href
+
+// Share one installation result between the lobby and Settings. A delayed
+// result from a tab must not undo a newer install or prompt event.
+let present: boolean | undefined = installed || !nav.getInstalledRelatedApps ? installed : undefined
+let revision = 0
+function publishInstall(value: boolean) {
+  present = value
+  window.dispatchEvent(new Event('installstate'))
+}
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault()
   if (launchedAsApp) return
+  revision++
   installed = false
   pending = event as InstallPrompt
-  changed()
+  publishInstall(false)
 })
 window.addEventListener('appinstalled', () => {
+  revision++
   pending = undefined
   installed = true
-  changed()
+  publishInstall(true)
 })
+// Other games can be installed on the same Pages origin. Check all provided
+// identifiers, including browsers that only return an app ID.
+function matchesGame(app: RelatedApp) {
+  if (app.platform !== 'webapp' || !(app.url || app.id)) return false
+  const manifest = new URL('manifest.webmanifest', gameURL()).href
+  try {
+    return (
+      (!app.url || new URL(app.url, manifest).href === manifest) &&
+      (!app.id || new URL(app.id, location.origin).href === gameURL())
+    )
+  } catch {
+    return false
+  }
+}
+async function checkInstallation() {
+  if (installed || document.hidden || !nav.getInstalledRelatedApps) return
+  const current = ++revision
+  try {
+    const apps = await nav.getInstalledRelatedApps()
+    if (current === revision) publishInstall(apps.some(matchesGame))
+  } catch {
+    if (current === revision && present === undefined) publishInstall(false)
+  }
+}
+
+// Check alongside the embedded fonts. Limit the time spent waiting on a
+// cold manifest fetch, then leave the button's space reserved until it settles.
+export function prepareInstall() {
+  if (present !== undefined) return
+  setTimeout(() => {
+    if (present === undefined) publishInstall(false)
+  }, 800)
+  return Promise.race([checkInstallation(), new Promise<void>((ready) => setTimeout(ready, 80))])
+}
+
+function onInstallChange(listener: () => void) {
+  window.addEventListener('installstate', listener)
+  return () => window.removeEventListener('installstate', listener)
+}
+window.addEventListener('focus', checkInstallation)
+document.addEventListener('visibilitychange', checkInstallation)
+
 export function useInstall() {
-  const [present, update] = useState(installed)
-  useEffect(() => {
-    let active = true
-    const refresh = () => update(installed)
-    window.addEventListener('installstate', refresh)
-    refresh()
-    // A tab can be opened from an invite even after the game has been installed.
-    // An install of another game on the same Pages origin must not hide our button.
-    const check = async () => {
-      const nav = navigator as Navigator & { getInstalledRelatedApps?: () => Promise<RelatedApp[]> }
-      if (installed || document.hidden || !nav.getInstalledRelatedApps) return
-      const apps = await nav.getInstalledRelatedApps()
-      if (!active || installed) return
-      const manifest = new URL('manifest.webmanifest', gameURL()).href
-      const found = apps.some((app) => {
-        if (app.platform !== 'webapp' || !(app.url || app.id)) return false
-        try {
-          // Some platforms only return the app ID. Check every field supplied.
-          return (
-            (!app.url || new URL(app.url, manifest).href === manifest) &&
-            (!app.id || new URL(app.id, location.origin).href === gameURL())
-          )
-        } catch {
-          return false
-        }
-      })
-      update(found)
-    }
-    const recheck = () => void check().catch(() => {})
-    recheck()
-    window.addEventListener('focus', recheck)
-    document.addEventListener('visibilitychange', recheck)
-    return () => {
-      active = false
-      window.removeEventListener('installstate', refresh)
-      window.removeEventListener('focus', recheck)
-      document.removeEventListener('visibilitychange', recheck)
-    }
-  }, [])
+  const showInstall = useSyncExternalStore(onInstallChange, () => present === false)
   return {
-    installed: present,
+    showInstall,
+    refresh: checkInstallation,
     async request() {
       if (!pending) return false
       const event = pending
       pending = undefined
-      changed()
       try {
         await event.prompt()
         const result = await event.userChoice
@@ -82,7 +98,6 @@ export function useInstall() {
     },
   }
 }
-export const gameURL = () => new URL('./', location.href).href
 export async function sendLink(url: string, room = false) {
   const title = 'Strada GT'
   if (navigator.share) {
@@ -104,30 +119,73 @@ export async function sendLink(url: string, room = false) {
     return url
   }
 }
-let triedFullscreen = launchedFullscreen
-const enterFullscreen = () => document.documentElement.requestFullscreen({ navigationUI: 'hide' })
-
-// A platform that falls back to standalone may require a real gesture.
-// Try once when starting or joining, and respect a manual exit thereafter.
-export function expandInstalledRace() {
-  if (!launchedAsApp || triedFullscreen || !document.fullscreenEnabled || document.fullscreenElement) return
-  triedFullscreen = true
-  void enterFullscreen().catch(() => {})
+// Installed window mode and element fullscreen are separate. Even a window
+// launched in fullscreen can have its system bars restored by the OS.
+const screenDocument = document as Document & {
+  webkitFullscreenElement?: Element | null
+  webkitFullscreenEnabled?: boolean
+  webkitExitFullscreen?: () => void
 }
+const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void }
+const isFull = () => !!(document.fullscreenElement || screenDocument.webkitFullscreenElement)
+const canExpand = () =>
+  typeof root.requestFullscreen === 'function'
+    ? document.fullscreenEnabled !== false
+    : !!root.webkitRequestFullscreen && screenDocument.webkitFullscreenEnabled !== false
+
+function onFullscreenChange(listener: () => void) {
+  document.addEventListener('fullscreenchange', listener)
+  document.addEventListener('webkitfullscreenchange', listener)
+  return () => {
+    document.removeEventListener('fullscreenchange', listener)
+    document.removeEventListener('webkitfullscreenchange', listener)
+  }
+}
+
+let autoPending = !isFull()
+async function enterFullscreen() {
+  if (root.requestFullscreen) await root.requestFullscreen({ navigationUI: 'hide' })
+  else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen()
+  else throw new Error('Fullscreen unavailable')
+}
+
+// Consume a single successful automatic entry per page, including across
+// races. A denied launch can still be retried with a real user gesture.
+export function expandGame() {
+  if (!autoPending || isFull() || !canExpand()) return
+  autoPending = false
+  void enterFullscreen().catch(() => {
+    autoPending = true
+  })
+}
+
+export async function prepareFullscreen() {
+  if (!autoPending || !canExpand() || !navigator.permissions) return
+  if (document.hidden) {
+    document.addEventListener('visibilitychange', prepareFullscreen, { once: true })
+    return
+  }
+  try {
+    const permission = await navigator.permissions.query({
+      name: 'fullscreen',
+      allowWithoutGesture: true,
+    } as unknown as PermissionDescriptor)
+    if (permission.state === 'granted' && !document.hidden) expandGame()
+  } catch {
+    // Browsers without this permission require the first game interaction.
+  }
+}
+
 export function useFullscreen() {
-  const [full, update] = useState(!!document.fullscreenElement)
-  useEffect(() => {
-    const listen = () => update(!!document.fullscreenElement)
-    document.addEventListener('fullscreenchange', listen)
-    return () => document.removeEventListener('fullscreenchange', listen)
-  }, [])
+  const full = useSyncExternalStore(onFullscreenChange, isFull)
   return {
     full,
-    supported: !launchedFullscreen && document.fullscreenEnabled,
+    supported: canExpand(),
     toggle: async () => {
-      triedFullscreen = true
-      if (document.fullscreenElement) await document.exitFullscreen()
-      else await enterFullscreen()
+      autoPending = false
+      if (!isFull()) await enterFullscreen()
+      else if (document.exitFullscreen) await document.exitFullscreen()
+      else screenDocument.webkitExitFullscreen?.()
     },
   }
 }

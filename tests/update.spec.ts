@@ -48,6 +48,7 @@ test('a second build waits for an explicit update and leaves sibling game caches
   try {
     const address = server.address()
     if (!address || typeof address === 'string') throw Error('Expected a test port')
+    await page.setViewportSize({ width: 320, height: 568 })
     await page.goto('http://127.0.0.1:' + address.port + base)
     await page.waitForFunction(() => !!navigator.serviceWorker.controller)
     await page.evaluate(async () => {
@@ -56,19 +57,27 @@ test('a second build waits for an explicit update and leaves sibling game caches
     })
     const meta = page.locator('meta[name="release"]')
     await expect(meta).toHaveAttribute('content', '1')
+    const toolbar = () =>
+      page
+        .locator('.wordmark,.share,.menu-icons,.menu-icons button:not(.update)')
+        .evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().toJSON()))
+    const positions = await toolbar()
     version = 2
     await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.ready
       await reg.update()
     })
     const button = page.getByRole('button', { name: 'Update Strada GT' })
-    await expect(button).toBeVisible()
+    await expect(button).toBeInViewport({ ratio: 1 })
+    expect(await toolbar()).toEqual(positions)
     await expect(meta).toHaveAttribute('content', '1')
     await button.click()
     await expect(meta).toHaveAttribute('content', '2')
     await context.setOffline(true)
     await page.reload()
     await expect(page.getByRole('button', { name: 'Start race' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeVisible()
+    expect(await toolbar()).toEqual(positions)
     await expect(meta).toHaveAttribute('content', '2')
     const keys = await page.evaluate(() => caches.keys())
     expect(keys).toContain('strada-gt:/other-game/:1')

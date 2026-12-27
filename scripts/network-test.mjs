@@ -105,6 +105,20 @@ async function room(url) {
     .poll(async () => a.locator('.invite canvas').evaluate((c) => c.toDataURL().length > 2000))
     .toBe(true)
   await expect(button(a, /Start race/i)).toBeDisabled()
+  if (!live) {
+    const viewport = a.viewportSize()
+    // The browser requires a normal window before resizing the test device.
+    await click(a, 'Exit fullscreen')
+    await expect(button(a, 'Fullscreen')).toBeVisible()
+    await a.setViewportSize({ width: 320, height: 568 })
+    await expect(a.locator('.room-menu .expand')).toBeInViewport()
+    await click(a, 'Fullscreen')
+    await click(a, 'Exit fullscreen')
+    await expect(button(a, 'Fullscreen')).toBeVisible()
+    await a.setViewportSize(viewport)
+    await expect(codeNode).toHaveText(code)
+    console.log('PASS  Fullscreen in a narrow multiplayer lobby keeps the same room')
+  }
   const b = await enter(url + '#room=' + code, 'Blair', 1)
   await expect(b.getByLabel('Room code')).toHaveValue(code)
   expect(new URL(b.url()).hash).toBe('')

@@ -428,6 +428,7 @@ export function Settings({
   controls,
 }: Preferences & { close: () => void; install: () => void; controls: () => void }) {
   const status = useInstall()
+  useEffect(() => void status.refresh(), [status.refresh])
   const screen = useFullscreen()
   const [blocked, warn] = useState(false)
   return (
@@ -436,7 +437,7 @@ export function Settings({
         <button className="secondary" onClick={controls}>
           <Gamepad2 /> Controls
         </button>
-        {!status.installed && (
+        {status.showInstall && (
           <button
             className="secondary"
             onClick={async () => {
