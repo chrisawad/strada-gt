@@ -1,4 +1,5 @@
 import { namespace, type Frame } from './protocol.ts'
+import type { TVStats } from './performance.ts'
 
 export type Delivery = 'checking' | 'received' | 'legacy' | 'waiting'
 export type CastPacket =
@@ -20,7 +21,7 @@ type Sender = {
 // A successful Cast send confirms the route, not whether the TV accepted
 // the picture. Check the oldest outstanding revision, not the newest one:
 // a moving race can advance several frames before the reply gets back.
-export function castDelivery(sender: Sender, notify: (delivery: Delivery) => void) {
+export function castDelivery(sender: Sender, notify: (delivery: Delivery, stats?: TVStats) => void) {
   let session: Session | undefined
   let latest: Frame | undefined
   let target = 0
@@ -67,7 +68,12 @@ export function castDelivery(sender: Sender, notify: (delivery: Delivery) => voi
       }
       if (!Number.isSafeInteger(value.stradaGT) || value.stradaGT < target) return
       missed = target = 0
-      notify('received')
+      const stats = value.display
+      const measured =
+        stats &&
+        [stats.fps, stats.updates].every((n) => Number.isInteger(n) && n >= 0 && n <= 240) &&
+        (stats.view === '3D' || stats.view === 'Light')
+      notify('received', measured ? { fps: stats.fps, updates: stats.updates, view: stats.view } : undefined)
       schedule(4000)
     } catch {
       // Ignore unrelated messages on the Cast session.
@@ -101,11 +107,12 @@ export function castDelivery(sender: Sender, notify: (delivery: Delivery) => voi
     notify(legacy ? 'legacy' : 'checking')
   }
   function send(frame: Frame) {
+    const paused = frame.stage === 'paused' && latest?.stage !== 'paused'
     latest = frame
     sender.send(packet(frame))
     if (legacy || !session) return
     if (!target) target = frame.revision
-    if (!timer) schedule(350)
+    if (!timer || (paused && !missed)) schedule(350)
   }
   return { attach, send }
 }

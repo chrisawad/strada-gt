@@ -62,6 +62,7 @@ export class Run {
   private raf = 0
   private prev = 0
   private lastReport = 0
+  private lastTV = 0
   private tape: number[] = []
   private ghost: ReturnType<typeof getGhost> = null
   private ghostAt: ReturnType<typeof replayClock> = null
@@ -207,9 +208,8 @@ export class Run {
       )
     })
   }
-  private report() {
+  private broadcast() {
     const seat = this.session?.view.seat
-    const race = this.session?.view.race
     const c = this.player
     const cars = this.others.slice()
     cars.splice(seat ?? 0, 0, c)
@@ -230,6 +230,12 @@ export class Run {
       time: this.session ? Math.max(0, this.clock) : c.finish || c.ticks * step,
       cars: cars.map(publicCar),
     })
+  }
+  private report(broadcast = true) {
+    if (broadcast) this.broadcast()
+    const seat = this.session?.view.seat
+    const race = this.session?.view.race
+    const c = this.player
     const labels =
       this.session && this.world
         ? this.others.flatMap((o) => {
@@ -344,9 +350,16 @@ export class Run {
       this.report()
     }
     if (this.phase === 'finished' && !online) return
+    // A TV needs a steadier feed than the phone's text and gauges. Sample
+    // the current state at up to 20 Hz without driving React at that rate.
+    const casting = television.connected()
+    if (casting && (change || now - this.lastTV >= 49)) {
+      this.lastTV = now
+      this.broadcast()
+    }
     if (change || now - this.lastReport >= 68) {
       this.lastReport = now
-      this.report()
+      this.report(!casting)
     }
     this.raf = requestAnimationFrame(this.frame)
   }

@@ -47,6 +47,8 @@ Choose **Cast** on the home screen, in the lobby or from the race menu. In Chrom
 
 For a solo race, tap **Continue** and then **Start race** on the phone. The TV should show the selected circuit before the countdown. The phone checks that the TV accepted a game update and resends it if needed. If the TV falls behind, open **Manage Cast** in the race menu and use **Sync TV** when offered. To refresh a TV still showing an earlier version, stop casting and choose the display again.
 
+The TV draws between race updates using the race clock. It can reduce its resolution and switch to lighter graphics if it falls behind. To check performance on a Chromecast, drive for a few seconds, pause and open **Manage Cast**. The phone shows the TV's last measured drawing rate in frames per second and the number of race updates received per second. A smooth TV can draw 60 frames from 20 updates. These numbers stay between the TV and the connected phone.
+
 For a browser display, choose **Pair TV browser**. Open the [TV view](https://chrisawad.github.io/strada-gt/tv.html) on a screen on the same network and enter the six-character TV code, or open the TV link on a second monitor. The TV code expires after three minutes and accepts one screen. Keep it separate from the five-character room code. Open Cast again and choose **Stop casting** to disconnect.
 
 The [shared Cast library](https://github.com/chrisawad/cast) loads the Google sender SDK on demand or when resuming the tab's saved Cast session. The browser alternative uses a dedicated WebRTC connection. The display receives driver names, paint colors, race information and car movement. The sender leaves out room invitations, rejoin tokens, raw inputs and motion readings. TVs without WebGL 2 use a lighter renderer.

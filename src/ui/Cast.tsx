@@ -37,7 +37,7 @@ function Code({ code }: { code: string }) {
 }
 export function CastButton({ compact = false }: { compact?: boolean }) {
   const [open, show] = useState(false)
-  const { native, delivery, error, pairing, paired, code } = useSyncExternalStore(
+  const { native, delivery, stats, error, pairing, paired, code } = useSyncExternalStore(
     television.subscribe,
     television.status,
   )
@@ -76,6 +76,11 @@ export function CastButton({ compact = false }: { compact?: boolean }) {
                       ? 'Connected to an earlier TV version. Start a race on this device.'
                       : 'Checking the picture on your TV…'}
               </p>
+              {!paired && stats && (
+                <p className="hint">
+                  TV · {stats.view} · {stats.fps} fps · {stats.updates} updates/s
+                </p>
+              )}
               <p className="hint">Controls and sound stay here. Multiplayer splits the TV between drivers.</p>
               <button className="primary" onClick={close}>
                 Continue

@@ -15,7 +15,7 @@ const started = createCastReceiver({
       display.receive(frame)
     }
   },
-  getStatus: () => ({ stradaGT: display.revision() }),
+  getStatus: () => display.status(),
   onDisconnect: () => display.clear(),
 })
 if (!started) display.clear('Open Strada GT on your phone and choose Cast, or open the TV browser view.')

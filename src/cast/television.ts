@@ -1,9 +1,11 @@
 import { paints, rankCars, type Car } from '../game/drive.ts'
-import { formatClock, mix, clamp } from '../game/math.ts'
+import { formatClock, clamp } from '../game/math.ts'
 import { getTrack } from '../game/tracks.ts'
 import { createWorld, type Tile, type World } from '../render/world.ts'
 import { splitGrid, toCar, validFrame, type Frame } from './protocol.ts'
 import { liteView } from './lite.ts'
+import { RacePlayback } from './playback.ts'
+import { TVPerformance } from './performance.ts'
 
 function tag<K extends keyof HTMLElementTagNameMap>(name: K, cls: string, text = '') {
   const el = document.createElement(name)
@@ -51,28 +53,27 @@ export class Television {
   private canvas?: HTMLCanvasElement
   private layers: Layer[] = []
   private cells: Tile[] = []
-  private drawn: Car[] = []
+  private playback = new RacePlayback()
+  private performance = new TVPerformance()
   private current: Car[] = []
   private key = ''
   private schedule = 0
   private timeout = 0
   private prev = 0
-  private arrived = 0
-  private gap = 0.07
+  private hud = 0
   private signal?: AbortController
   private width = 0
   private height = 0
-  private smallCanvas = false
-  private slow = 0
   private forceLite = false
   constructor(root: HTMLElement) {
     this.root = root
     this.clear()
   }
   // A connected Cast route alone doesn't mean a race reached the display.
-  // Report only the last accepted revision. Keep all driver data on the TV.
-  revision() {
-    return this.latest?.revision ?? null
+  // Only the accepted revision and aggregate rates go back to the phone.
+  status() {
+    const stats = this.performance.stats
+    return { stradaGT: this.latest?.revision ?? null, ...(stats ? { display: stats } : {}) }
   }
   private release() {
     this.signal?.abort()
@@ -82,8 +83,8 @@ export class Television {
     this.canvas = undefined
     this.layers = []
     this.cells = []
-    this.drawn = []
-    this.prev = this.slow = 0
+    this.prev = this.hud = 0
+    this.performance.reset()
     cancelAnimationFrame(this.schedule)
     delete this.root.dataset.view
     delete this.root.dataset.seats
@@ -94,6 +95,8 @@ export class Television {
     this.release()
     this.key = ''
     this.latest = undefined
+    this.performance.stats = undefined
+    this.playback = new RacePlayback()
     this.current = []
     this.root.className = 'standby'
     this.root.style.backgroundImage = cover('riviera')
@@ -103,8 +106,8 @@ export class Television {
     if (!validFrame(incoming) || (this.latest && incoming.revision <= this.latest.revision)) return
     const v = (this.latest = incoming)
     const now = performance.now()
-    this.gap = clamp((now - this.arrived) * 0.001, 0.033, 0.15)
-    this.arrived = now
+    const changed =
+      this.current.length !== v.cars.length || this.current.some((c, i) => c.paint !== v.cars[i].paint)
     this.current = v.cars.map(toCar)
     clearTimeout(this.timeout)
     this.timeout = window.setTimeout(() => this.clear('Waiting for your phone to reconnect…'), 15000)
@@ -113,6 +116,8 @@ export class Television {
       if (key === this.key) return
       this.key = key
       this.release()
+      this.playback = new RacePlayback()
+      this.performance.stats = undefined
       this.standings(v)
       return
     }
@@ -120,18 +125,18 @@ export class Television {
     if (this.key !== key) {
       this.key = key
       this.release()
-      this.drawn = v.cars.map(toCar)
+      this.playback = new RacePlayback()
+      this.playback.push(v, now)
+      this.performance.stats = undefined
       this.root.style.backgroundImage = cover(v.track)
       this.root.className = 'standby'
       this.root.append(logo(), tag('h1', '', 'Loading ' + getTrack(v.track).info.name + '…'))
       void this.load(v)
-    } else if (
-      this.drawn.length !== v.cars.length ||
-      this.drawn.some((c, i) => c.paint !== v.cars[i].paint)
-    ) {
+    } else {
+      this.playback.push(v, now)
+      this.performance.receive()
       // Keep the loaded track and GPU context when seats are compacted.
-      this.drawn = v.cars.map(toCar)
-      if (this.canvas) this.layout()
+      if (changed && this.canvas) this.layout()
     }
   }
   private standings(v: Frame) {
@@ -148,7 +153,13 @@ export class Television {
       ),
     )
     if (v.stage === 'home') {
-      this.root.append(tag('p', 'start-hint', 'Start a ' + (v.mode === 'Time trial' ? 'time trial' : 'race') + ' on your phone.'))
+      this.root.append(
+        tag(
+          'p',
+          'start-hint',
+          'Start a ' + (v.mode === 'Time trial' ? 'time trial' : 'race') + ' on your phone.',
+        ),
+      )
       return
     }
     const list = tag('ol', 'drivers')
@@ -204,10 +215,10 @@ export class Television {
     if (!this.latest || !this.world) return
     this.forceLite = true
     this.release()
-    this.drawn = this.latest.cars.map(toCar)
     void this.load(this.latest)
   }
   private layout() {
+    this.hud = 0
     for (const l of this.layers) l.box.remove()
     this.width = innerWidth
     this.height = innerHeight
@@ -218,9 +229,14 @@ export class Television {
     this.layers = this.cells.map(overlay)
     this.root.dataset.seats = String(this.layers.length)
     this.root.dataset.view = this.world ? '3d' : 'light'
-    for (const layer of this.layers) this.root.append(layer.box)
+    for (const [i, layer] of this.layers.entries()) {
+      layer.driver.style.borderColor = paints[this.current[i].paint]
+      update(layer.name, this.current[i].name)
+      this.root.append(layer.box)
+    }
+    this.world?.setTVScale(this.performance.level ? 0.72 : 1)
     if (this.canvas && this.flat) {
-      const budget = this.smallCanvas ? 960 * 540 : 1280 * 720
+      const budget = this.performance.level >= 3 ? 640 * 360 : 960 * 540
       const scale = Math.min(2, Math.sqrt(budget / Math.max(1, this.width * this.height)))
       this.canvas.width = Math.max(1, Math.round(this.width * scale))
       this.canvas.height = Math.max(1, Math.round(this.height * scale))
@@ -232,50 +248,37 @@ export class Television {
     this.schedule = requestAnimationFrame(this.draw)
     const elapsed = now - this.prev
     const still = v.stage === 'paused' || v.stage === 'loading'
-    if (elapsed < (still ? 85 : 30)) return
-    if (this.prev && !still && !document.hidden && (this.world || !this.smallCanvas)) {
-      this.slow = elapsed > 100 ? this.slow + 1 : Math.max(0, this.slow - 1)
-      if (this.slow >= 12) {
-        if (this.world) {
-          this.fallback()
-          return
-        }
-        this.smallCanvas = true
-        this.layout()
+    if (elapsed < (still ? 120 : 12)) return
+    if (still || document.hidden) this.performance.reset()
+    else if (this.performance.frame(now, !!this.world)) {
+      if (this.world && this.performance.level >= 2) {
+        this.fallback()
+        return
       }
+      this.layout()
     }
     const dt = clamp(elapsed / 1000, 0.001, 0.18)
     this.prev = now
     if (innerWidth !== this.width || innerHeight !== this.height) this.layout()
     const track = getTrack(v.track)
-    // Interpolate the latest authoritative snapshots. Limit extrapolation
-    // to a fraction of a second and never change race ordering or lap counts.
-    const advance = v.stage === 'running' ? clamp((now - this.arrived) / 1000, 0, 0.12) : 0
-    const factor = clamp(dt / this.gap, 0.16, 1)
-    for (let i = 0; i < this.drawn.length; i++) {
-      const target = this.current[i],
-        c = this.drawn[i]
-      const d = target.s + (target.finish ? 0 : target.speed * advance)
-      const blend = Math.abs(d - c.s) > 26 || !!target.finish || v.stage === 'paused' ? 1 : factor
-      const s = mix(c.s, d, blend),
-        x = mix(c.x, target.x, blend),
-        yaw = mix(c.yaw, target.yaw, blend)
-      Object.assign(c, target, { s, x, yaw })
-    }
+    this.playback.draw(now, track)
+    const drawn = this.playback.cars
+    const hud = !this.hud || now - this.hud >= 80
+    if (hud) this.hud = now
     for (const cell of this.cells) {
-      const c = this.drawn[cell.id]
-      const rivals = this.drawn.filter((o) => o !== c)
+      const c = drawn[cell.id]
+      const rivals = drawn.filter((o) => o !== c)
       if (this.world)
         this.world.draw(c, rivals, 'Chase', dt, v.count, false, v.mode !== 'Race', undefined, cell)
       else this.flat?.(c, rivals, cell)
+      if (!hud) continue
       const el = this.layers[cell.id]
       const place = 1 + this.current.filter((other) => rankCars(other, this.current[cell.id]) < 0).length
-      el.driver.style.borderColor = paints[c.paint]
-      update(el.name, c.name)
       update(el.position, v.mode === 'Time trial' ? 'TT' : place + '/' + this.current.length)
       update(el.speed, Math.round(c.speed * (v.units === 'mph' ? 2.236936 : 3.6)) + ' ' + v.units)
-      update(el.timer, formatClock(c.finish || v.time))
-      update(el.lap, 'Lap ' + clamp(1 + Math.floor(c.s / track.length), 1, v.laps) + ' / ' + v.laps)
+      update(el.timer, formatClock(c.finish || this.playback.time))
+      const completed = Math.floor(this.current[cell.id].s / track.length)
+      update(el.lap, 'Lap ' + clamp(1 + completed, 1, v.laps) + ' / ' + v.laps)
       update(
         el.cue,
         v.stage === 'loading'

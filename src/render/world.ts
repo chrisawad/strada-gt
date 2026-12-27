@@ -94,7 +94,7 @@ export async function createWorld(
     photo?: PhotoView,
     tile?: Tile,
   ) {
-    resize()
+    if (!tile?.id) resize()
     if (tile) {
       const left = Math.round(canvas.width * tile.x)
       const bottom = Math.round(canvas.height * (1 - tile.y - tile.height))
@@ -229,5 +229,8 @@ export async function createWorld(
     renderer.dispose()
     renderer.forceContextLoss()
   }
-  return { draw, project, dispose, info: renderer.info }
+  function setTVScale(value: number) {
+    scale = value
+  }
+  return { draw, project, dispose, setTVScale, info: renderer.info }
 }

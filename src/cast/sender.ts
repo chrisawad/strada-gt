@@ -3,6 +3,7 @@ import { read, write } from '../game/profile.ts'
 import { namespace, type Frame, type View } from './protocol.ts'
 import { castDelivery, type CastPacket, type Delivery } from './delivery.ts'
 import type { BrowserScreen } from './pair.ts'
+import type { TVStats } from './performance.ts'
 
 const appId = import.meta.env.VITE_CAST_APP_ID?.trim()
 const sender = appId
@@ -19,6 +20,7 @@ const sender = appId
 
 type Status = {
   delivery?: Delivery
+  stats?: TVStats
   native: 'idle' | 'loading' | 'ready' | 'picker' | 'connected' | 'unavailable'
   error: string
   pairing: boolean
@@ -33,8 +35,9 @@ let revision = Date.now() * 100
 let keepAlive = 0
 let pending: AbortController | undefined
 let request = 0
-const feed = sender && castDelivery(sender, (delivery) => {
-  if (state.delivery !== delivery) update({ delivery })
+let lastSent = 0
+const feed = sender && castDelivery(sender, (delivery, stats) => {
+  if (state.delivery !== delivery || state.stats !== stats) update({ delivery, stats })
 })
 
 function update(patch: Partial<Status>) {
@@ -43,6 +46,7 @@ function update(patch: Partial<Status>) {
 }
 function transmit() {
   if (!latest || !(sender?.isConnected() || state.paired)) return
+  lastSent = performance.now()
   const frame: Frame = { ...latest, type: 'raceView', revision: ++revision }
   if (sender?.isConnected()) feed?.send(frame)
   else paired?.send(frame)
@@ -51,7 +55,9 @@ function changed() {
   clearInterval(keepAlive)
   if (sender?.isConnected() || state.paired) {
     transmit()
-    keepAlive = window.setInterval(transmit, 4000)
+    keepAlive = window.setInterval(() => {
+      if (performance.now() - lastSent > 3500) transmit()
+    }, 4000)
   }
 }
 sender?.subscribe(() => {
@@ -63,6 +69,7 @@ sender?.subscribe(() => {
 
 export const television = {
   status: () => state,
+  connected: () => state.native === 'connected' || state.paired,
   subscribe(fn: () => void) {
     subscribers.add(fn)
     return () => {
