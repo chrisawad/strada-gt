@@ -3,7 +3,7 @@ import { formatClock, clamp } from '../game/math.ts'
 import { getTrack } from '../game/tracks.ts'
 import { createWorld, type Tile, type World } from '../render/world.ts'
 import { splitGrid, toCar, validFrame, type Frame } from './protocol.ts'
-import { liteView } from './lite.ts'
+import { liteView, prepareCars } from './lite.ts'
 import { RacePlayback } from './playback.ts'
 import { TVPerformance } from './performance.ts'
 
@@ -45,11 +45,13 @@ function overlay(cell: Tile) {
   return { box, driver, name, position, lap, speed, timer, cue }
 }
 type Layer = ReturnType<typeof overlay>
+type LightView = { canvas: HTMLCanvasElement; draw: ReturnType<typeof liteView> }
 export class Television {
   private root: HTMLElement
   private latest?: Frame
   private world?: World
   private flat?: ReturnType<typeof liteView>
+  private spare?: LightView
   private canvas?: HTMLCanvasElement
   private layers: Layer[] = []
   private cells: Tile[] = []
@@ -80,6 +82,7 @@ export class Television {
     this.world?.dispose()
     this.world = undefined
     this.flat = undefined
+    this.spare = undefined
     this.canvas = undefined
     this.layers = []
     this.cells = []
@@ -105,6 +108,7 @@ export class Television {
   receive = (incoming: unknown) => {
     if (!validFrame(incoming) || (this.latest && incoming.revision <= this.latest.revision)) return
     const v = (this.latest = incoming)
+    prepareCars()
     const now = performance.now()
     const changed =
       this.current.length !== v.cars.length || this.current.some((c, i) => c.paint !== v.cars[i].paint)
@@ -203,6 +207,27 @@ export class Television {
     if (!this.world) {
       this.canvas = tag('canvas', 'track')
       this.flat = liteView(this.canvas, track)
+    } else {
+      // The first Canvas draw can take much longer than later frames.
+      // Pay that one-time cost while the TV is still loading the circuit.
+      try {
+        const canvas = tag('canvas', 'track')
+        canvas.width = 960
+        canvas.height = 540
+        const draw = liteView(canvas, track, this.world.art)
+        this.spare = { canvas, draw }
+        draw(this.current[0], this.current.slice(1), { id: 0, x: 0, y: 0, width: 1, height: 1 })
+        if (typeof createImageBitmap === 'function') {
+          // Flush the detached canvas without putting a test image on the TV.
+          void createImageBitmap(canvas)
+            .then((bitmap) => bitmap.close())
+            .catch(() => {})
+        }
+      } catch {
+        // Memory-constrained receivers can refuse a second drawing surface.
+        // Keep their working 3D view and retry after releasing it if needed.
+        this.spare = undefined
+      }
     }
     this.root.className = 'running'
     this.root.style.backgroundImage = ''
@@ -212,10 +237,32 @@ export class Television {
     this.schedule = requestAnimationFrame(this.draw)
   }
   private fallback() {
-    if (!this.latest || !this.world) return
+    if (!this.latest || !this.world || !this.canvas) return
     this.forceLite = true
-    this.release()
-    void this.load(this.latest)
+    if (!this.spare) {
+      this.release()
+      void this.load(this.latest)
+      return
+    }
+    // Keep the clock, seat overlays and animation callback intact.
+    const { canvas, draw } = this.spare
+    this.flat = draw
+    this.spare = undefined
+    this.signal?.abort()
+    this.world.dispose()
+    this.world = undefined
+    this.canvas.replaceWith(canvas)
+    this.canvas = canvas
+    this.performance.reset()
+    this.root.dataset.view = 'light'
+    this.sizeCanvas()
+    const cars = this.playback.cars
+    for (const cell of this.cells)
+      draw(
+        cars[cell.id],
+        cars.filter((_, i) => i !== cell.id),
+        cell,
+      )
   }
   private layout() {
     this.hud = 0
@@ -234,12 +281,17 @@ export class Television {
       update(layer.name, this.current[i].name)
       this.root.append(layer.box)
     }
+    this.sizeCanvas()
+  }
+  private sizeCanvas() {
     this.world?.setTVScale(this.performance.level ? 0.72 : 1)
     if (this.canvas && this.flat) {
       const budget = this.performance.level >= 3 ? 640 * 360 : 960 * 540
       const scale = Math.min(2, Math.sqrt(budget / Math.max(1, this.width * this.height)))
-      this.canvas.width = Math.max(1, Math.round(this.width * scale))
-      this.canvas.height = Math.max(1, Math.round(this.height * scale))
+      const width = Math.max(1, Math.round(this.width * scale))
+      const height = Math.max(1, Math.round(this.height * scale))
+      if (this.canvas.width !== width) this.canvas.width = width
+      if (this.canvas.height !== height) this.canvas.height = height
     }
   }
   private draw = (now: number) => {
@@ -255,7 +307,7 @@ export class Television {
         this.fallback()
         return
       }
-      this.layout()
+      this.sizeCanvas()
     }
     const dt = clamp(elapsed / 1000, 0.001, 0.18)
     this.prev = now

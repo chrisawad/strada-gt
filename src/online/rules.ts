@@ -151,6 +151,29 @@ export function isPacket(p: unknown): p is Pedals {
   )
 }
 
+// A finish announcement can cross a driver's outbound controls on the
+// ordered connection. The host hasn't seen those inputs yet, so its copy
+// of that driver predates ours. Keep only the sender's own prediction.
+// A reconnect, probe, changed grid or final result always uses host state.
+export function retainSentDriver(local: RaceState, incoming: RaceState, seat: number) {
+  const sent = local.cars[seat]
+  const copy = incoming.cars[seat]
+  if (
+    local.stage === 'racing' &&
+    incoming.stage === 'racing' &&
+    local.heat === incoming.heat &&
+    local.startAt === incoming.startAt &&
+    local.cars.length === incoming.cars.length &&
+    sent &&
+    copy &&
+    !copy.finish &&
+    sent.paint === copy.paint &&
+    sent.name === copy.name &&
+    sent.ticks > copy.ticks
+  )
+    incoming.cars[seat] = cloneCar(sent)
+}
+
 // Clients send only controls, never positions or times. The transport binds
 // the sender to a seat. The host replays exactly the same fixed-step model.
 export function applyPacket(race: RaceState, seat: number, packet: Pedals, hostTime?: number) {
@@ -161,7 +184,9 @@ export function applyPacket(race: RaceState, seat: number, packet: Pedals, hostT
     packet.seat !== seat ||
     !c ||
     c.finish ||
-    packet.from !== c.ticks
+    !int(packet.from, 60000) ||
+    packet.from > c.ticks ||
+    packet.from + packet.inputs.length <= c.ticks
   )
     return false
   if (
@@ -171,7 +196,10 @@ export function applyPacket(race: RaceState, seat: number, packet: Pedals, hostT
   )
     return false
   const track = getTrack(race.track)
-  for (const input of packet.inputs) drive(c, unpackInput(input), track, race.laps, race.drivers[seat].assist)
+  // Older clients can restart a batch at the tick in a host snapshot.
+  // Never rewrite accepted controls or drop the new tail of that batch.
+  for (let i = c.ticks - packet.from; i < packet.inputs.length; i++)
+    drive(c, unpackInput(packet.inputs[i]), track, race.laps, race.drivers[seat].assist)
   return true
 }
 export function raceRules(

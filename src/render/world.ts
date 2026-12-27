@@ -232,5 +232,5 @@ export async function createWorld(
   function setTVScale(value: number) {
     scale = value
   }
-  return { draw, project, dispose, setTVScale, info: renderer.info }
+  return { draw, project, dispose, setTVScale, art, info: renderer.info }
 }

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   applyPacket,
+  retainSentDriver,
   isPacket,
   raceRules,
   snapshot,
@@ -26,6 +27,66 @@ const start = () => {
   assert.equal(act(s, 1, 'ready'), true)
   return s
 }
+
+test('a finish snapshot crossing a packet in flight cannot strand the second driver', () => {
+  const host = start()
+  const client = snapshot(host)
+  const input = packInput({ ...neutral(), throttle: 1 })
+  const send = (from: number, count: number): Pedals => ({
+    type: 'pedals',
+    heat: host.heat,
+    seat: 1,
+    from,
+    inputs: Array(count).fill(input),
+  })
+  for (const race of [host, client]) {
+    race.cars[1].s = getTrack('riviera').length - 8
+    race.cars[1].speed = 40
+  }
+  // The host takes a snapshot while the guest's first six inputs are
+  // still on the way. Both endpoints then receive one another's messages.
+  assert.ok(applyPacket(client, 1, send(0, 6)))
+  host.cars[0].finish = 99
+  assert.ok(act(host, 0, 'finish'))
+  const update = snapshot(host)
+  assert.ok(applyPacket(host, 1, send(0, 6)))
+  const modern = snapshot(update)
+  retainSentDriver(client, modern, 1)
+  assert.equal(modern.cars[1].ticks, 6)
+  assert.equal(modern.cars[0].finish, host.cars[0].finish)
+  assert.notEqual(modern.cars[1], client.cars[1])
+  assert.ok(applyPacket(modern, 1, send(6, 9)))
+  // A cached guest replays ten ticks from the snapshot. Six have already
+  // arrived. Only the last four are new, then the next packet crosses the line.
+  assert.ok(applyPacket(update, 1, send(0, 10)))
+  assert.ok(applyPacket(host, 1, send(0, 10)))
+  assert.equal(host.cars[1].ticks, 10)
+  assert.equal(applyPacket(host, 1, send(0, 10)), false)
+  assert.equal(applyPacket(host, 1, send(11, 5)), false)
+  assert.ok(applyPacket(host, 1, send(10, 5)))
+  assert.ok(applyPacket(update, 1, send(10, 5)))
+  assert.deepEqual(host.cars, update.cars)
+  assert.deepEqual(host.cars, modern.cars)
+  assert.ok(act(host, 1, 'finish'))
+  assert.equal(host.stage, 'results')
+})
+
+test('a prediction cannot overwrite results, a changed grid, or the next race', () => {
+  const local = start()
+  const incoming = snapshot(local)
+  local.cars[1].ticks = 45
+  for (const change of [
+    { stage: 'results' as const },
+    { heat: local.heat + 1 },
+    { startAt: local.startAt + 2 },
+    { cars: [...incoming.cars, cloneCar(incoming.cars[1])] },
+    { cars: [...incoming.cars].reverse() },
+  ]) {
+    const next = { ...snapshot(incoming), ...change }
+    retainSentDriver(local, next, 1)
+    assert.equal(next.cars[1].ticks, 0)
+  }
+})
 
 test('private grid assigns unique display names and paints without leaking credentials', () => {
   const s = rules.start(host, guest)

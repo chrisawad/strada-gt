@@ -257,11 +257,19 @@ for (const light of [false, true]) {
       await page.setViewportSize({ width: 720, height: 1000 })
       await expect.poll(async () => (await page.locator('.seat').last().boundingBox())?.width).toBe(720)
       if (!light) {
-        await page
-          .locator('#screen canvas')
-          .evaluate((el) => el.dispatchEvent(new Event('webglcontextlost', { cancelable: true })))
+        const reloads: string[] = []
+        page.on('request', (req) => {
+          if (req.url().includes('/art/')) reloads.push(req.url())
+        })
+        const retainedSeats = await page.locator('#screen canvas').evaluate((el) => {
+          const seat = document.querySelector('.seat')
+          el.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))
+          return !!seat && seat === document.querySelector('.seat')
+        })
+        expect(retainedSeats).toBe(true)
         await expect(page.locator('#screen')).toHaveAttribute('data-view', 'light')
         await expect(page.locator('.driver b')).toHaveText(['Ari', 'Leo', 'Eva', 'Lin', 'Jay'])
+        expect(reloads).toEqual([])
       }
       await send(page, { ...five, revision: 6, stage: 'results' })
       await expect(page.locator('h1')).toHaveText('Race results')

@@ -232,9 +232,11 @@ async function room(url) {
     expect(result).toEqual(await standings(b))
     expect(result.every((s) => !s.includes('DNF'))).toBe(true)
     await expect(viewer.locator('#screen h1')).toHaveText('Race results', wait)
-    await expect(viewer.locator('.drivers li strong')).toHaveCount(2)
+    const times = await a.locator('.roster li > span:last-child').allTextContents()
+    expect(times).toHaveLength(2)
+    await expect(viewer.locator('.drivers li strong')).toHaveText(times)
     await click(a, 'Return to grid')
-    console.log('PASS  Both drivers finished with identical results')
+    console.log('PASS  Both drivers and the TV agreed on both finish times')
   } else {
     await click(a, 'Race menu')
     await click(a, /End race for everyone/)

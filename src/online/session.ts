@@ -5,6 +5,7 @@ import { clamp, delta } from '../game/math.ts'
 import { getTrack } from '../game/tracks.ts'
 import {
   applyPacket,
+  retainSentDriver,
   raceRules,
   packetSize,
   maxTime,
@@ -141,8 +142,10 @@ export class Session {
           this.lastPacket = []
           this.honking = []
         }
-        this.local = event.race
         const seat = event.seat ?? this.view.seat
+        if (!pending && this.local && this.view.status === 'connected' && seat === this.view.seat)
+          retainSentDriver(this.local, event.race, seat)
+        this.local = event.race
         if (pending) for (const p of pending) applyPacket(this.local, seat, p)
         this.update({ status: 'connected', message: '', race: this.local, seat })
         break

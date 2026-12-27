@@ -2,22 +2,33 @@ import { paints, type Car } from '../game/drive.ts'
 import { clamp, delta, mod, TAU } from '../game/math.ts'
 import type { Track } from '../game/tracks.ts'
 import type { Tile } from '../render/world.ts'
+import type { Art } from '../render/art.ts'
 
 // The smallest TV receivers have Canvas 2D but no usable WebGL context.
 // Project the same banked track, curves and other cars, with a bounded number
 // of draw calls. All seats share the same textures and prepainted road.
 const image = (name: string) => {
   const img = new Image()
+  img.decoding = 'async'
   img.src = './art/' + name + '.webp'
   return img
 }
+// All circuits use the same car sheet. Load it once while the TV is on
+// the starting screen so a graphics change doesn't start another download.
+let sheet: HTMLImageElement | undefined
+export function prepareCars() {
+  if (!sheet) {
+    sheet = image('gt-cars')
+    void sheet.decode?.().catch(() => {})
+  }
+  return sheet
+}
 // The horizon photographs overlap at their edges. Crossfade once per
 // circuit so the sky can wrap smoothly as the camera completes a lap.
-function panorama(id: string) {
+function panorama(source: HTMLImageElement) {
   const canvas = document.createElement('canvas')
   canvas.width = 0
-  const source = image(id)
-  source.onload = () => {
+  function paint() {
     const width = source.naturalWidth,
       height = source.naturalHeight
     const overlap = Math.round(width * 0.055)
@@ -34,14 +45,15 @@ function panorama(id: string) {
     ctx.globalCompositeOperation = 'destination-over'
     ctx.drawImage(source, -canvas.width, 0)
   }
+  if (source.complete && source.naturalWidth) paint()
+  else source.addEventListener('load', paint, { once: true })
   return canvas
 }
-function pavement(desert: boolean) {
+function pavement(desert: boolean, tex: HTMLImageElement) {
   const strip = document.createElement('canvas')
   strip.width = 896
   strip.height = 1024
   const ctx = strip.getContext('2d')!
-  const tex = image('asphalt')
   function paint() {
     ctx.fillStyle = '#41444d'
     ctx.fillRect(0, 0, 896, 1024)
@@ -77,20 +89,25 @@ function pavement(desert: boolean) {
       }
     }
   }
-  tex.onload = paint
+  if (!tex.complete) tex.addEventListener('load', paint, { once: true })
   paint()
   return strip
 }
-export function liteView(canvas: HTMLCanvasElement, track: Track) {
+export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
   const ctx = canvas.getContext('2d', { alpha: false })!
   const desert = track.info.id === 'canyon',
     coast = track.info.id === 'riviera'
-  const sky = panorama(track.info.id),
-    cars = image('gt-cars'),
-    trees = image(desert ? 'scrub' : 'vegetation')
-  const road = pavement(desert)
+  // TextureLoader owns HTML images. They survive GPU disposal and can
+  // go straight into Canvas without decoding a second set of textures.
+  function source(texture: Art['sky'] | null | undefined, name: string) {
+    return texture?.image instanceof HTMLImageElement ? texture.image : image(name)
+  }
+  const sky = panorama(source(art?.sky, track.info.id)),
+    cars = prepareCars(),
+    trees = source(desert ? art?.shrubs : art?.leaves, desert ? 'scrub' : 'vegetation')
+  const road = pavement(desert, source(art?.road, 'asphalt'))
   const base = desert ? '#ad6740' : coast ? '#846640' : '#628143'
-  const rock = image(desert ? 'sandstone' : 'stone')
+  const rock = source(art?.stone, desert ? 'sandstone' : 'stone')
   const halfWidth = track.info.width + 0.74
   const treeRects = desert
     ? [
