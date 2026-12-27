@@ -1,6 +1,6 @@
 import { createCastSender } from '@chrisawad/cast/sender'
 import { read, write } from '../game/profile.ts'
-import { namespace, type Frame, type View } from './protocol.ts'
+import { namespace, type Frame, type Tank, type View } from './protocol.ts'
 import { castDelivery, type CastPacket, type Delivery } from './delivery.ts'
 import type { BrowserScreen } from './pair.ts'
 import type { TVGraphics, TVStats } from './performance.ts'
@@ -32,6 +32,7 @@ let state: Status = { native: 'idle', error: '', pairing: false, code: '', paire
 const subscribers = new Set<() => void>()
 let paired: BrowserScreen | undefined
 let latest: View | undefined
+let tanks: Tank[] | undefined
 let revision = Date.now() * 100
 let keepAlive = 0
 let pending: AbortController | undefined
@@ -51,8 +52,8 @@ function transmit() {
   if (!latest || !(sender?.isConnected() || state.paired)) return
   lastSent = performance.now()
   const frame: Frame = { ...latest, type: 'raceView', revision: ++revision }
-  if (sender?.isConnected()) feed?.send(frame, state.graphics)
-  else paired?.send(frame, state.graphics)
+  if (sender?.isConnected()) feed?.send(frame, state.graphics, tanks)
+  else paired?.send(frame, state.graphics, tanks)
 }
 function changed() {
   clearInterval(keepAlive)
@@ -83,8 +84,9 @@ export const television = {
       subscribers.delete(fn)
     }
   },
-  show(view: View) {
+  show(view: View, gauges?: Tank[]) {
     latest = view
+    tanks = gauges
     transmit()
   },
   setGraphics(graphics: TVGraphics) {

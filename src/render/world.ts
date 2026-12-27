@@ -104,7 +104,7 @@ export async function createWorld(
   }
   // TV seats share one context, scenery, shadows and vehicle geometry. Keep
   // camera springs independent so the other cars never pull a view sideways.
-  const springs: { bearing: number; smoothedX: number; roll: number }[] = []
+  const springs: { bearing: number; smoothedX: number; roll: number; boost: number }[] = []
   const local = new THREE.Vector3()
   let paradeTime = 0
   function draw(
@@ -184,7 +184,8 @@ export async function createWorld(
     const angle = f.heading + (c.yaw + c.slip * 0.42) * (hood ? 0.57 : 0.26)
     // Paint IDs stay with each driver if an earlier seat leaves mid-race.
     const id = tile ? c.paint : 0
-    const spring = (springs[id] ??= { bearing: angle, smoothedX: c.x, roll: 0 })
+    const spring = (springs[id] ??= { bearing: angle, smoothedX: c.x, roll: 0, boost: 0 })
+    spring.boost = damp(spring.boost, c.boosting ? 1 : 0, c.boosting ? 9 : 5, dt)
     let { bearing, smoothedX, roll } = spring
     if (Math.abs(smoothedX - c.x) > 4.5) {
       bearing = angle
@@ -227,7 +228,8 @@ export async function createWorld(
     camera.up.set(0, 1, 0)
     camera.lookAt(target)
     if (!photo) camera.rotateZ(roll)
-    camera.fov = photo?.fov ?? (hood ? 69 : near ? 53 : 56) + portrait * 19 + fast * 6 * force
+    const speedZoom = (fast + spring.boost) * 6 * force
+    camera.fov = photo?.fov ?? (hood ? 69 : near ? 53 : 56) + portrait * 19 + speedZoom
     if (results) {
       const vertical = aspect <= 1
       const offset = reduced ? 1 : 1 - Math.exp(-paradeTime * 5)

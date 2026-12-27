@@ -1,4 +1,5 @@
 import { paints } from '../game/drive.ts'
+import { outlet } from '../render/nitrous.ts'
 
 export const lens = { fov: 21, height: 2.43, back: 8.3, aim: 0.49 }
 export const span = 1.99
@@ -9,7 +10,7 @@ export const baseline = 0.84
 const pitch = Math.atan2(lens.height - lens.aim, lens.back)
 const height = (span * 4) / 7
 const focal = height / (2 * Math.tan((lens.fov * Math.PI) / 360))
-function lamps(yaw: number) {
+function anchors(yaw: number) {
   const sin = Math.sin(yaw), cos = Math.cos(yaw)
   function point(x: number, y: number, z: number) {
     const d = lens.back - x * sin - z * cos
@@ -20,11 +21,17 @@ function lamps(yaw: number) {
       y: (0.5 - baseline) * height - (h * Math.cos(pitch) + d * Math.sin(pitch)) * scale,
     }
   }
-  return [-1, 1].map((side) => [
-    point(0.25 * side, 0.76, 2.27),
-    point(0.6 * side, 0.749, 2.24),
-    point(0.89 * side, 0.78, 2.16),
-  ])
+  return {
+    lights: [-1, 1].map((side) => [
+      point(0.25 * side, 0.76, 2.27),
+      point(0.6 * side, 0.749, 2.24),
+      point(0.89 * side, 0.78, 2.16),
+    ]),
+    jets: [-1, 1].map((side) => [
+      point(outlet.x * side, outlet.y, outlet.z),
+      point(outlet.x * side, outlet.y, outlet.z + 1),
+    ]),
+  }
 }
 
 // The bake and the TV share the same lens and pose table. Allocate more
@@ -36,7 +43,7 @@ function sheet(right: number[], detailed: boolean) {
   const columns = detailed ? 3 : paints.length
   return {
     angles,
-    lights: angles.map(lamps),
+    anchors: angles.map(anchors),
     columns,
     rows: detailed ? angles.length / columns : angles.length,
     width: 294 * scale,

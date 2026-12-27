@@ -26,7 +26,7 @@ import {
   Wind,
   X,
 } from 'lucide-react'
-import { aheadLimit, paints, views } from '../game/drive.ts'
+import { aheadLimit, nosCapacity, nosPercent, paints, views } from '../game/drive.ts'
 import { formatClock } from '../game/math.ts'
 import type { Button } from '../game/input.ts'
 import { tilt } from '../game/tilt.ts'
@@ -91,19 +91,30 @@ function Dial({ r, p }: { r: Reading; p: Profile }) {
   useLayoutEffect(() => {
     update.current?.(r.car)
   }, [r, p.units])
-  return <div className="dial" role="group" aria-label="Speedometer" ref={dial} />
+  return (
+    <div
+      className={'dial' + (r.car.boosting && r.phase === 'running' ? ' injecting' : '')}
+      style={{ '--charge': r.car.nos / nosCapacity } as CSSProperties}
+      role="group"
+      aria-label="Speedometer"
+      ref={dial}
+    />
+  )
 }
 
 function DrivingControls({
   run,
   settings,
-  countdown,
+  reading,
 }: {
   run: Run | null
   settings: Profile
-  countdown: boolean
+  reading: Reading
 }) {
   const { touch } = settings
+  const countdown = reading.phase === 'countdown'
+  const { nos, boosting } = reading.car
+  const percent = nosPercent(nos)
   const ready = useSyncExternalStore(tilt.subscribe, tilt.status) === 'ready'
   const guide = countdown && touch ? (settings.tilt && ready ? 'Tilt' : 'Tap') : ''
   function pedal(button: Button, label: string, icon: React.ReactNode, text?: string) {
@@ -119,7 +130,9 @@ function DrivingControls({
       <button
         type="button"
         aria-label={label}
-        title={steering ? undefined : label}
+        title={steering ? undefined : button === 'nos' ? 'Hold for NOS · N or Shift' : label}
+        aria-disabled={button === 'nos' && !nos ? true : undefined}
+        aria-description={button === 'nos' ? `Hold to boost. ${percent}% remaining.` : undefined}
         data-pedal={button}
         className={(steering ? 'steer-zone ' : 'pedal ') + button}
         onContextMenu={(e) => e.preventDefault()}
@@ -162,16 +175,33 @@ function DrivingControls({
         {pedal('right', 'Steer right', <ChevronRight />, guide && guide + ' right')}
       </div>
       <div className={'pedals' + (settings.throttle === 'Auto' ? ' auto' : ' manual')}>
-        <div className="horn-pad">
-          {pedal(
-            'horn',
-            'Horn',
-            <svg viewBox="0 0 32 26" aria-hidden="true">
-              <path d="M4 12h6l11-6v13l-11-4H4zM10 12v3M21 4v17M26 10l3-2m-3 8 3 2m-3-5h4" />
-              <path d="M4 10.5a2.8 2.8 0 1 0 0 5.6M10 16c0 7 7 7 7 3" />
-            </svg>,
-            touch ? undefined : 'H',
-          )}
+        <div className="aux-pad">
+          <div>
+            {pedal(
+              'horn',
+              'Horn',
+              <svg viewBox="0 0 32 26" aria-hidden="true">
+                <path d="M4 12h6l11-6v13l-11-4H4zM10 12v3M21 4v17M26 10l3-2m-3 8 3 2m-3-5h4" />
+                <path d="M4 10.5a2.8 2.8 0 1 0 0 5.6M10 16c0 7 7 7 7 3" />
+              </svg>,
+              touch ? undefined : 'H',
+            )}
+          </div>
+          <div
+            className="nos-pad"
+            data-boosting={boosting && reading.phase === 'running'}
+            style={{ '--charge': nos / nosCapacity } as CSSProperties}
+          >
+            {pedal(
+              'nos',
+              'NOS boost',
+              <>
+                <b>NOS</b>
+                <small>{nos ? percent + '%' : 'Empty'}</small>
+                {!touch && <kbd>N</kbd>}
+              </>,
+            )}
+          </div>
         </div>
         {touch && (
           <div className="brake-pad">
@@ -308,7 +338,7 @@ export function Race({
             data-weather={track.info.weather}
             style={{ '--hit': settings.reduced ? 0 : r.car.hit } as CSSProperties}
           >
-            <DrivingControls run={ref.current} settings={settings} countdown={r.phase === 'countdown'} />
+            <DrivingControls run={ref.current} settings={settings} reading={r} />
             <div className="race-top">
               <div className="status">
                 {!trial ? (

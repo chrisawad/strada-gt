@@ -6,6 +6,7 @@ import {
   hz,
   isInput,
   makeCar,
+  nosCapacity,
   paints,
   unpackInput,
   type Car,
@@ -102,7 +103,12 @@ function validCar(c: unknown, p: Driver, laps: number) {
   )
     return false
   return (
-    carFields.every((k) => k === 'braking' || k === 'name' || k === 'laps' || Number.isFinite(c[k])) &&
+    carFields.every((k) =>
+      k === 'braking' || k === 'boosting' || k === 'name' || k === 'laps' || Number.isFinite(c[k]),
+    ) &&
+    int(c.nos, nosCapacity) &&
+    typeof c.boosting === 'boolean' &&
+    (!c.boosting || (!!c.nos && !c.braking && !c.finish)) &&
     int(c.gear, 7) &&
     Number(c.gear) > 0 &&
     int(c.ticks, 60000) &&

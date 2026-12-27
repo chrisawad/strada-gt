@@ -1,6 +1,6 @@
 import Peer, { type DataConnection, type PeerOptions } from 'peerjs'
 import { createRoomCodes } from '@chrisawad/multiplayer/invite'
-import type { Frame } from './protocol.ts'
+import type { Frame, Tank } from './protocol.ts'
 import { readTVStats } from './stats.ts'
 import type { TVGraphics, TVStats } from './performance.ts'
 
@@ -80,9 +80,13 @@ export function openScreen(
   })
   return {
     close,
-    send(frame: Frame, graphics: TVGraphics) {
+    send(frame: Frame, graphics: TVGraphics, tanks?: Tank[]) {
       if (!link?.open || link.dataChannel.bufferedAmount > 24000) return
       try {
+        if (link.metadata?.raceState === true) {
+          link.send({ type: 'raceState', snapshot: frame, graphics, tanks })
+          return
+        }
         // The ordered link carries this separately so older TV browsers
         // can keep accepting the exact same validated race frames.
         if (graphics !== lastGraphics) {

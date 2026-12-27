@@ -1,4 +1,4 @@
-import { makeCar, type Car } from '../game/drive.ts'
+import { makeCar, nosPercent, type Car } from '../game/drive.ts'
 import { isCircuit, type CircuitId } from '../game/tracks.ts'
 import { validName, validPaint, validLaps } from '../game/profile.ts'
 import type { Tile } from '../render/world.ts'
@@ -18,6 +18,27 @@ export type View = {
   time: number
 }
 export type Frame = View & { type: 'raceView'; revision: number }
+
+// Keep the original snapshot shape for TVs that were already running when
+// the phone updated. New routes can carry a display-only gauge per car.
+export type Tank = { percent: number; active: boolean }
+export function publicTank(c: Car): Tank {
+  return { percent: nosPercent(c.nos), active: c.boosting }
+}
+export function validTanks(value: unknown, count: number): value is Tank[] {
+  return (
+    Array.isArray(value) &&
+    value.length === count &&
+    value.every(
+      (v) =>
+        shape(v, ['percent', 'active']) &&
+        Number.isInteger(v.percent) &&
+        between(v.percent, 0, 100) &&
+        typeof v.active === 'boolean' &&
+        (!v.active || v.percent > 0),
+    )
+  )
+}
 
 // This whitelist is the entire TV feed. Room codes, tickets, invitations,
 // settings, raw controls and motion data stay on the sending device.

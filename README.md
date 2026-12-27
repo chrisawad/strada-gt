@@ -35,12 +35,15 @@ The **speedometer** shows road speed with a needle and a digital readout. Choose
 | Accelerate | Up arrow or W | Gas or automatic | Right trigger or A |
 | Brake | Down arrow or S | Brake | Left trigger or B |
 | Handbrake | Space | Drift | X |
+| NOS boost | Hold N or Shift | Hold NOS | Right bumper (RB) |
 | Horn | H | Horn icon | LB or left stick click |
 | Change camera | C | Camera icon | Y |
 | Sound | M | Race menu | Race menu |
 | Pause solo or open online menu | Escape or P | Pause or menu icon | Start |
 
 Tap or click the left or right half of the screen for a small steering correction, hold to keep turning, or slide across the center to switch directions. The horn, pedals and menus work independently.
+
+**NOS** gives each driver eight seconds of boost for the entire race. Hold it on a straight for extra acceleration and release to save the rest for another pass. The blue ring shows the remaining charge, with one segment per second. While you hold the button the speedometer rim shows the same charge. NOS opens the throttle even in manual mode. Braking and drifting interrupt it. The bottle refills on a new race or restart.
 
 Use **Brake** to cut the throttle and scrub speed. Hold **Drift** while turning to slide the rear tires, then release and steer into the slide to catch it. You can slide a thumb between neighboring buttons, hold several controls at once and drag away to release. Steering assist corrects part of the turn. Switch it off in Settings for full control.
 
@@ -74,7 +77,7 @@ After 15–20 seconds of racing, pause and open **Manage Cast**. **Race image** 
 
 For a browser display, choose **Pair TV browser**. Open the [TV view](https://chrisawad.github.io/strada-gt/tv.html) on a screen on the same network and enter the six-character TV code, or open the TV link on a second monitor. The TV code expires after three minutes and accepts one screen. Keep it separate from the five-character room code. Open Cast again and choose **Stop casting** to disconnect.
 
-The [shared Cast library](https://github.com/chrisawad/cast) loads the Google sender SDK on demand or when resuming the tab's saved Cast session. The browser alternative uses a dedicated WebRTC connection. The display receives driver names, paint colors, race information and car movement. The sender leaves out room invitations, rejoin tokens, raw inputs and motion readings. TVs without WebGL 2 use a lighter renderer.
+The [shared Cast library](https://github.com/chrisawad/cast) loads the Google sender SDK on demand or when resuming the tab's saved Cast session. The browser alternative uses a dedicated WebRTC connection. The display receives driver names, paint colors, race information, car movement and each driver's NOS gauge. The sender leaves out room invitations, rejoin tokens, raw inputs and motion readings. TVs without WebGL 2 use a lighter renderer.
 
 ## Install and play offline
 

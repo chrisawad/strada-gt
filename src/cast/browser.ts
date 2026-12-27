@@ -1,6 +1,5 @@
 import Peer from 'peerjs'
 import { screenOptions, screenId, isScreenCode } from './pair.ts'
-import { validFrame } from './protocol.ts'
 import { Television } from './television.ts'
 import { readGraphics, type TVGraphics } from './performance.ts'
 import './tv.css'
@@ -53,7 +52,12 @@ function connect() {
   peer.on('error', fail)
   peer.on('open', () => {
     if (viewer !== peer) return
-    const link = peer.connect(screenId(code), { reliable: true, serialization: 'json', label: 'screen' })
+    const link = peer.connect(screenId(code), {
+      reliable: true,
+      serialization: 'json',
+      label: 'screen',
+      metadata: { raceState: true },
+    })
     link.on('open', () => peer.disconnect())
     link.on('error', fail)
     link.on('close', fail)
@@ -73,7 +77,19 @@ function connect() {
         nextReport = 0
         return
       }
-      if (!validFrame(message)) return
+      let snapshot = message
+      let tanks: unknown
+      let mode = graphics
+      if (message && typeof message === 'object' && 'type' in message && message.type === 'raceState') {
+        if (!('snapshot' in message)) return
+        snapshot = message.snapshot
+        mode = readGraphics('graphics' in message ? message.graphics : undefined)
+        tanks = 'tanks' in message ? message.tanks : undefined
+      }
+      const frame = screen.receive(snapshot, mode, tanks)
+      if (!frame) return
+      if (mode !== graphics) nextReport = 0
+      graphics = mode
       if (!panel.hidden) {
         panel.hidden = true
         input.value = ''
@@ -81,15 +97,14 @@ function connect() {
       }
       clearTimeout(timeout)
       timeout = window.setTimeout(fail, 30000)
-      screen.receive(message, graphics)
       const now = performance.now()
       if (
-        (now >= nextReport || message.stage !== lastStage) &&
+        (now >= nextReport || frame.stage !== lastStage) &&
         link.open &&
         link.dataChannel.bufferedAmount < 4096
       ) {
         nextReport = now + 4000
-        lastStage = message.stage
+        lastStage = frame.stage
         try {
           // JSON omits undefined properties. Explicitly clear race stats on the grid.
           link.send({ type: 'displayStatus', display: screen.stats() ?? null })

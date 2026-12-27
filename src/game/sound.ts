@@ -82,6 +82,7 @@ export class Sound {
         [320, 0.86],
         [2450, 1.5],
         [4230, 0.56],
+        [2200, 1.3],
       ]) {
         const source = ctx.createBufferSource()
         source.buffer = noise
@@ -152,6 +153,8 @@ export class Sound {
     set(this.master.gain, 0.42)
     if (wet) this.stormSound(ctx, this.master, storm)
     if (this.horn) set(this.horn.gain, clamp(horn) * 0.44, horn ? 0.009 : 0.04)
+    const injecting = running && c.boosting
+    if (injecting) throttle = 1
     const revs = running ? c.rpm : 1300 + throttle * 3450 + Math.sin(t * 9) * 127
     const load = c.shift > 0 ? 0.32 : 0.66 + 0.34 * throttle
     let closest: Car | undefined,
@@ -172,7 +175,10 @@ export class Sound {
       const volume = i === 2 ? 0.32 * clamp(1 - d / 56) ** 2 : load * (i === 1 ? 0.31 : 0.62)
       set(amp.gain, volume * (1 - duck))
     })
-    const [wind, skid, bump, intake, road, rain] = this.bands
+    const [wind, skid, bump, intake, road, rain, jet] = this.bands
+    // Short pressure hiss with a softer release. Shares the engine's mute bus.
+    set(jet.amp.gain, injecting ? 0.32 : 0, injecting ? 0.018 : 0.085)
+    if (injecting) set(jet.filter.frequency, 1320 + c.speed * 19 + revs * 0.12)
     // Broadband patter at rest, building to the hiss of water under load.
     set(rain.amp.gain, wet ? 0.085 + 0.14 * clamp(c.speed / 53) + 0.012 * Math.sin(t * 1.73) : 0)
     set(rain.filter.frequency, 3980 - 19 * c.speed + 260 * Math.sin(t * 0.83), 0.13)
@@ -212,6 +218,7 @@ export class Sound {
       this.rumble = undefined
       this.master?.gain.setTargetAtTime(0, this.audio.currentTime, 0.026)
       this.horn?.gain.setTargetAtTime(0, this.audio.currentTime, 0.012)
+      for (const { amp } of this.bands) amp.gain.setTargetAtTime(0, this.audio.currentTime, 0.012)
     }
   }
   dispose() {

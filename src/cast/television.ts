@@ -3,7 +3,7 @@ import { formatClock, clamp } from '../game/math.ts'
 import { getTrack } from '../game/tracks.ts'
 import { stormAt } from '../game/storm.ts'
 import { createWorld, type Tile, type World } from '../render/world.ts'
-import { splitGrid, toCar, validFrame, type Frame } from './protocol.ts'
+import { splitGrid, toCar, validFrame, validTanks, type Frame, type Tank } from './protocol.ts'
 import { liteView, prepareCars } from './lite.ts'
 import { RacePlayback } from './playback.ts'
 import {
@@ -59,9 +59,25 @@ function overlay(cell: Tile, units: Frame['units'], seats: number) {
   const showSpeed = analog
     ? mountSpeedometer(speed, units, false)
     : (car: Car) => update(speed, speedReading(car.speed, units).value + ' ' + units)
+  const tank = tag('div', 'nos-gauge')
+  const fill = tag('i', '')
+  const amount = tag('span', '')
+  tank.append(tag('b', '', 'NOS'), fill, amount)
+  tank.hidden = true
+  function showTank(gauge: Tank | undefined, boosting: boolean) {
+    const hidden = gauge === undefined
+    if (tank.hidden !== hidden) tank.hidden = hidden
+    if (!gauge) return
+    const value = gauge.percent + '%'
+    if (amount.textContent !== value) {
+      amount.textContent = value
+      fill.style.setProperty('--remaining', value)
+    }
+    tank.classList.toggle('injecting', boosting)
+  }
   driver.append(position, name)
-  box.append(driver, lap, speed, timer, cue)
-  return { box, driver, name, position, lap, showSpeed, timer, cue }
+  box.append(driver, lap, speed, timer, cue, tank)
+  return { box, driver, name, position, lap, showSpeed, showTank, timer, cue }
 }
 // Ask the graphics API itself. A 4K video decoder and the number of CPU
 // cores don't tell us how large a game framebuffer can be.
@@ -105,6 +121,7 @@ type LightView = { canvas: HTMLCanvasElement; draw: ReturnType<typeof liteView> 
 export class Television {
   private root: HTMLElement
   private latest?: Frame
+  private tanks?: Tank[]
   private world?: World
   private flat?: ReturnType<typeof liteView>
   private spare?: LightView
@@ -193,6 +210,7 @@ export class Television {
     this.key = ''
     this.compactNext = undefined
     this.latest = undefined
+    this.tanks = undefined
     this.playback = new RacePlayback()
     this.current = []
     this.root.className = 'standby'
@@ -203,11 +221,12 @@ export class Television {
     clearTimeout(this.timeout)
     this.timeout = window.setTimeout(() => this.clear('Waiting for your phone to reconnect…'), 15000)
   }
-  receive = (incoming: unknown, graphics?: unknown) => {
+  receive = (incoming: unknown, graphics?: unknown, tanks?: unknown) => {
     if (!validFrame(incoming) || (this.latest && incoming.revision <= this.latest.revision)) return
     this.graphics = readGraphics(graphics)
     const previous = this.latest
     const v = (this.latest = incoming)
+    this.tanks = validTanks(tanks, v.cars.length) ? tanks : undefined
     const resultsChanged = (v.stage === 'results') !== (previous?.stage === 'results')
     if (previous?.stage === 'results' && resultsChanged) this.cooldown = new Cooldown()
     prepareCars()
@@ -218,12 +237,12 @@ export class Television {
     this.watchConnection()
     if (menuStage(v)) {
       const key = JSON.stringify([v.track, v.mode, v.laps, v.stage, v.cars])
-      if (key === this.key) return
+      if (key === this.key) return v
       this.key = key
       this.release()
       this.playback = new RacePlayback()
       this.standings(v)
-      return
+      return v
     }
     const key = [v.track, v.mode, this.graphics].join('-')
     const restarting =
@@ -254,6 +273,7 @@ export class Television {
       else if (this.results && previous && v.cars.some((c, i) => c.finish !== previous.cars[i].finish))
         this.standings(v, this.results)
     }
+    return v
   }
   private standings(v: Frame, panel = this.root) {
     panel.textContent = ''
@@ -542,6 +562,10 @@ export class Television {
     const track = getTrack(v.track)
     const results = v.stage === 'results'
     const cars = this.playback.cars
+    // The sender may have crossed the line while other seats are racing.
+    const racing = v.stage === 'running' || v.stage === 'finished'
+    for (let i = 0; i < cars.length; i++)
+      cars[i].boosting = racing && !cars[i].finish && !!this.tanks?.[i].active
     const storm = this.storm()
     const drawn =
       results || cars.some((c) => c.finish)
@@ -571,6 +595,7 @@ export class Television {
       const place = 1 + this.current.filter((other) => rankCars(other, this.current[cell.id]) < 0).length
       update(el.position, v.mode === 'Time trial' ? 'TT' : place + '/' + this.current.length)
       el.showSpeed(c)
+      el.showTank(this.tanks?.[seat], c.boosting)
       update(el.timer, formatClock(cars[seat].finish || this.playback.time))
       const completed = Math.floor(this.current[cell.id].s / track.length)
       update(el.lap, 'Lap ' + clamp(1 + completed, 1, v.laps) + ' / ' + v.laps)

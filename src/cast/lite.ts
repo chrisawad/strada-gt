@@ -9,6 +9,7 @@ import type { Storm } from '../game/storm.ts'
 import { boltSize, lightningAtlas, strikeHeading } from '../render/lightning.ts'
 import { bridges } from '../render/night.ts'
 import { chevron } from '../render/chevron.ts'
+import { paintJet } from '../render/nitrous.ts'
 import type { Tile } from '../render/world.ts'
 import type { Art } from '../render/art.ts'
 
@@ -65,6 +66,10 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
   const crags = rock ? cliffs(rock) : []
   const stacks = port ? [containerStack(true), containerStack(false)] : []
   const markers = [chevron(true, port), chevron(false, port)]
+  const jet = document.createElement('canvas')
+  jet.width = 96
+  jet.height = 192
+  paintJet(jet.getContext('2d')!)
   const halfWidth = track.info.width + 0.74
   const treeRects = desert
     ? [
@@ -176,9 +181,20 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art) {
       cellWidth * scale,
       cellHeight * scale,
     )
+    if (c.boosting && width >= 16) {
+      ctx.globalCompositeOperation = 'lighter'
+      for (const [start, end] of sheet.anchors[i].jets) {
+        const dx = end.x - start.x, dy = end.y - start.y
+        ctx.save()
+        ctx.translate(start.x * width, start.y * width)
+        ctx.rotate(Math.atan2(-dx, dy))
+        ctx.drawImage(jet, -width * 0.14, 0, width * 0.28, width * Math.hypot(dx, dy))
+        ctx.restore()
+      }
+    }
     if (c.braking) {
       ctx.beginPath()
-      for (const [a, b, c] of sheet.lights[i]) {
+      for (const [a, b, c] of sheet.anchors[i].lights) {
         ctx.moveTo(a.x * width, a.y * width)
         ctx.lineTo(b.x * width, b.y * width)
         ctx.lineTo(c.x * width, c.y * width)

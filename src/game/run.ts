@@ -1,5 +1,5 @@
 import { television } from '../cast/sender.ts'
-import { publicCar } from '../cast/protocol.ts'
+import { publicCar, publicTank } from '../cast/protocol.ts'
 import { clamp } from './math.ts'
 import {
   cloneCar,
@@ -231,23 +231,26 @@ export class Run {
     const c = this.player
     const cars = this.others.slice()
     cars.splice(seat ?? 0, 0, c)
-    television.show({
-      mode: this.session ? 'Multiplayer' : this.settings.mode,
-      track: this.settings.track,
-      units: this.settings.units,
-      laps: this.laps,
-      stage:
-        this.phase === 'waiting'
-          ? 'loading'
-          : this.phase === 'error'
-            ? 'home'
-            : this.phase === 'finished' && (!this.session || this.lastResults)
-              ? 'results'
-              : this.phase,
-      count: this.count,
-      time: this.session ? Math.max(0, this.clock) : c.finish || c.ticks * step,
-      cars: cars.map(publicCar),
-    })
+    television.show(
+      {
+        mode: this.session ? 'Multiplayer' : this.settings.mode,
+        track: this.settings.track,
+        units: this.settings.units,
+        laps: this.laps,
+        stage:
+          this.phase === 'waiting'
+            ? 'loading'
+            : this.phase === 'error'
+              ? 'home'
+              : this.phase === 'finished' && (!this.session || this.lastResults)
+                ? 'results'
+                : this.phase,
+        count: this.count,
+        time: this.session ? Math.max(0, this.clock) : c.finish || c.ticks * step,
+        cars: cars.map(publicCar),
+      },
+      cars.map(publicTank),
+    )
   }
   private report(broadcast = true) {
     if (broadcast) this.broadcast()

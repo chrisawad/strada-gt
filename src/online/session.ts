@@ -225,6 +225,10 @@ export class Session {
         for (let n = 0; n < clamp(lag, 0, 12) && !car.finish; n++)
           drive(car, u, getTrack(r.track), r.laps, r.drivers[i].assist)
         if (!source.finish) car.finish = 0
+        // Extrapolate motion only. A delayed release packet must never
+        // make a rival's TV gauge appear to spend and then regain charge.
+        car.nos = source.nos
+        car.boosting = source.boosting
       }
       return [car]
     })

@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { lighting, type Lighting } from './light.ts'
 import { bodyGeometry, wheelGeometry } from './body.ts'
-import { canvasMap, numeral } from './art.ts'
+import { canvasMap, meshData, numeral } from './art.ts'
+import { outlet, paintJet } from './nitrous.ts'
 import { paints, type Car } from '../game/drive.ts'
-import { clamp } from '../game/math.ts'
+import { clamp, TAU } from '../game/math.ts'
 import type { Track } from '../game/tracks.ts'
 
 const bodyVertex = /* glsl */ `
@@ -143,7 +144,44 @@ export function carKit(detail: boolean, distant = false) {
     ctx.fillStyle = g
     ctx.fillRect(0, 0, 64, 64)
   })
-  return { body: bodyGeometry(detail, distant), wheel: distant ? null : wheelGeometry(detail), badge, glow }
+  return {
+    body: bodyGeometry(detail, distant),
+    wheel: distant ? null : wheelGeometry(detail),
+    badge,
+    glow,
+    jets: exhaustGeometry(),
+    flame: canvasMap(96, 192, paintJet),
+  }
+}
+
+// Both outlets share one mesh and only cost a draw while the bottle is open.
+// Sample the brightest row of the plume radially across each pipe opening.
+function exhaustGeometry() {
+  const pos: number[] = []
+  const uv: number[] = []
+  const indices: number[] = []
+  for (const side of [-1, 1]) {
+    const hub = pos.length / 3
+    pos.push(side * outlet.x, 0, 0.012)
+    uv.push(0.5, 0.95)
+    for (let k = 0; k < 16; k++) {
+      const angle = (k / 16) * TAU
+      pos.push(side * outlet.x + 0.165 * Math.cos(angle), 0.165 * Math.sin(angle), 0.012)
+      uv.push(0, 0.95)
+      indices.push(hub, hub + 1 + k, hub + 1 + ((k + 1) % 16))
+    }
+    for (const axis of [-1, 1]) {
+      const i = pos.length / 3
+      for (const z of [0, 1]) {
+        for (const x of [-1, 1]) {
+          pos.push(side * outlet.x + 0.22 * x, 0.22 * x * axis, z)
+          uv.push((x + 1) / 2, 1 - z)
+        }
+      }
+      indices.push(i, i + 1, i + 2, i + 2, i + 1, i + 3)
+    }
+  }
+  return meshData(pos, uv, indices)
 }
 
 export function vehicle(light: Lighting, kit: ReturnType<typeof carKit>, tv = false) {
@@ -163,6 +201,18 @@ export function vehicle(light: Lighting, kit: ReturnType<typeof carKit>, tv = fa
   if (tv) model.renderOrder = -2
   group.add(suspension)
   suspension.add(model)
+  const flame = new THREE.MeshBasicMaterial({
+    map: kit.flame,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    forceSinglePass: true,
+  })
+  const jets = new THREE.Mesh(kit.jets, flame)
+  jets.position.set(0, outlet.y, outlet.z)
+  jets.visible = false
+  suspension.add(jets)
   const wheels: THREE.Mesh[] = []
   for (const side of [-1, 1])
     for (const z of [-1.355, 1.365]) {
@@ -227,6 +277,12 @@ export function vehicle(light: Lighting, kit: ReturnType<typeof carKit>, tv = fa
     suspension.rotation.x = -c.accel * 0.0025
     suspension.position.y = bump * 0.17
     brake.value = c.braking ? 1 : 0
+    jets.visible = c.boosting
+    if (jets.visible) {
+      const t = light.clock.value
+      jets.scale.z = 0.98 + 0.12 * Math.sin(t * 28) + 0.08 * Math.sin(t * 51)
+      flame.opacity = opacity * 0.78
+    }
     fade.value = opacity
     lamps.opacity = (c.braking ? 1 : light.sceneId.value >= 3 ? 0.73 : 0.34) * opacity
     for (const w of wheels) {

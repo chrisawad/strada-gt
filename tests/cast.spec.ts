@@ -175,8 +175,14 @@ test('the game sends only display frames to Cast, resumes its own session and st
   // Race time on the phone can run ahead of the first complete TV sample.
   // A paused TV deliberately stops counting frames.
   await expect.poll(() => measured).toBe(true)
+  await page.keyboard.down('n')
+  await expect(page.locator('.pedal.nos small')).not.toHaveText('100%')
+  await page.keyboard.up('n')
+  await expect(page.locator('.nos-pad')).toHaveAttribute('data-boosting', 'false')
+  const saved = await page.locator('.pedal.nos small').textContent()
   await page.keyboard.press('Escape')
   await expect(display.locator('.cue')).toHaveText('Paused')
+  await expect(display.locator('.nos-gauge span')).toHaveText(saved === 'Empty' ? '0%' : saved!)
   await click('Manage Cast')
   await expect(page.getByText(/TV · (3D|Light) · \d+ fps · \d+ updates\/s/)).toBeVisible()
   await expect(page.getByText('Race image', { exact: true })).toBeVisible()
@@ -303,6 +309,7 @@ for (const light of [false, true]) {
       await expect(page.locator('.speed')).toHaveText(['144 km/h', '162 km/h'])
       await expect(page.locator('.seat .needle')).toHaveCount(2)
       await expect(page.locator('.seat .gear')).toHaveCount(0)
+      await expect(page.locator('.nos-gauge:visible')).toHaveCount(0)
       // A delayed retry cannot replace an already accepted picture.
       await send(page, { type: 'raceState', snapshot: frame(4, 2) })
       await send(page, frame(3, 1))
@@ -312,10 +319,17 @@ for (const light of [false, true]) {
       await expect(page.locator('.seat')).toHaveCount(2)
       if (process.env.SAVE_CAST)
         await page.screenshot({ path: 'screenshots/tv-' + (light ? 'light' : '3d') + '.jpg', quality: 92 })
-      await send(page, { ...frame(2, 3), units: 'mph' })
+      await send(page, {
+        type: 'raceState',
+        snapshot: { ...frame(2, 3), units: 'mph' },
+        tanks: [{ percent: 37, active: true }, { percent: 96, active: false }],
+      })
       await expect(page.locator('.speed')).toHaveText(['89 mph', '101 mph'])
       await expect(page.locator('.seat .dial svg text').last()).toHaveText('200')
+      await expect(page.locator('.nos-gauge span')).toHaveText(['37%', '96%'])
+      await expect(page.locator('.nos-gauge.injecting span')).toHaveText('37%')
       await send(page, frame(6, 4))
+      await expect(page.locator('.nos-gauge:visible')).toHaveCount(0)
       await expect(page.locator('.driver b')).toHaveText(['Ari', 'Leo', 'Max', 'Eva', 'Lin', 'Jay'])
       await expect(page.locator('.seat .needle')).toHaveCount(0)
       await expect(page.locator('.seat > .speed')).toHaveCount(6)
@@ -347,9 +361,21 @@ for (const light of [false, true]) {
         await expect(page.locator('.driver b')).toHaveText(['Ari', 'Leo', 'Eva', 'Lin', 'Jay'])
         expect(reloads).toEqual([])
       }
+      // Other drivers can still boost after the casting driver finishes.
+      await send(page, {
+        type: 'raceState',
+        snapshot: {
+          ...five,
+          revision: 6,
+          stage: 'finished',
+          cars: five.cars.map((car, i) => ({ ...car, finish: i === 1 ? 0 : 86 - i })),
+        },
+        tanks: five.cars.map((_, i) => ({ percent: i === 1 ? 42 : 0, active: i === 1 })),
+      })
+      await expect(page.locator('.nos-gauge.injecting span')).toHaveText('42%')
       const results = {
         ...five,
-        revision: 6,
+        revision: 7,
         stage: 'results',
         cars: five.cars.map((car, i) => ({ ...car, finish: i === 4 ? 0 : 86 - i })),
       }
@@ -367,7 +393,7 @@ for (const light of [false, true]) {
       ])
       // Keep-alive snapshots must not put the cars back on the line.
       const first = await page.screenshot()
-      await send(page, { ...results, revision: 7 })
+      await send(page, { ...results, revision: 8 })
       await expect.poll(async () => first.equals(await page.screenshot())).toBe(false)
       await page.evaluate(() => (window as any).leave())
       await expect(page.locator('h1')).toContainText('Waiting')

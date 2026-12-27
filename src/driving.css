@@ -215,13 +215,15 @@
   .drift-score {
     top: calc(var(--upper) + clamp(51px, 15cqw, 82px));
   }
-  .drift-score ~ .minimap {
-    margin-top: clamp(18px, 4cqw, 55px);
+  .drift-score ~ .minimap,
+  .touch .drift-score ~ .minimap {
+    top: calc(var(--upper) + clamp(51px, 15cqw, 82px) + 30px);
+    margin-top: 0;
   }
 }
 @container race (max-height: 520px) and (min-aspect-ratio: 1.121) {
   .drift-score {
-    top: calc(var(--upper) + 13.8cqh);
+    top: calc(var(--upper) + max(42px, 13.8cqh));
     font-size: 12px;
   }
 }
@@ -548,10 +550,83 @@
 .gas.held {
   background: #fffca1;
 }
-.horn-pad {
+.aux-pad {
   position: absolute;
-  left: max(calc(15cqw + 16px), calc(50% - 236px));
+  left: calc(clamp(155px, min(15cqw, 27cqh), 335px) + 1.5cqw);
   bottom: 0;
+}
+.dash {
+  --nos-size: clamp(60px, min(10cqw, 19cqh), 94px);
+}
+.aux-pad > div {
+  display: flex;
+}
+.nos-pad .pedal.nos {
+  --cyan: #42e6ff;
+  width: var(--nos-size);
+  height: var(--nos-size);
+  gap: 0;
+  border: 1px solid #99edff;
+  border-radius: 50%;
+  font-size: var(--nos-size);
+  color: white;
+  background: radial-gradient(circle, #10324af7 0%, #071521f5 58%, #0a485e 72%);
+  box-shadow: inset 0 1px 3px #dcfaff73, 0 2px 10px #0008;
+}
+.nos::before {
+  content: '';
+  position: absolute;
+  inset: 4%;
+  border-radius: inherit;
+  background:
+    repeating-conic-gradient(#071523 0deg 3deg, transparent 3deg 45deg),
+    conic-gradient(var(--cyan) calc(1turn * var(--charge)), #29536b 0);
+  mask: radial-gradient(closest-side, transparent 81%, black 84%);
+}
+.nos b {
+  font: italic 800 0.335em/1 var(--display);
+  letter-spacing: 0.025em;
+}
+.nos small {
+  color: var(--cyan);
+  font: 750 max(10px, 0.183em)/1.15 var(--numbers);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.nos kbd {
+  position: absolute;
+  right: -5%;
+  bottom: -2%;
+  font-size: max(11px, 0.16em);
+  color: white;
+  background: #101c29;
+}
+/* A thumb can cover the entire button. Mirror the tank around the dial
+   while injecting, leaving the road and turn warnings unobstructed. */
+.dial.injecting {
+  background:
+    repeating-conic-gradient(#071523 0deg 2deg, transparent 2deg 45deg),
+    conic-gradient(#5af1ff calc(1turn * var(--charge)), #24455e 0);
+  box-shadow: 0 0 0 1px #05223c, 0 0 0.08em #00cfffad;
+}
+.dial.injecting::before {
+  inset: 3.25%;
+}
+.nos-pad[data-boosting='true'] .pedal.nos {
+  --cyan: white;
+  color: #031720;
+  background: radial-gradient(circle, #cdffff, #2eeaff 50%, #007dce 70%);
+  box-shadow: 0 0 0.3em #00cbffa1;
+}
+.nos-pad[data-boosting='true'] .nos small {
+  color: #05314a;
+}
+.nos-pad .nos[aria-disabled='true'] {
+  border-color: #a6b1c0;
+  color: #d3d9e3;
+  filter: grayscale(1);
+  background: #12171de0;
+  cursor: default;
 }
 .horn {
   --horn: clamp(46px, 6.9cqw, 62px);
@@ -566,18 +641,20 @@
   height: auto;
   stroke-width: 2.1;
 }
-.touch .horn-pad {
+.touch .pedals .aux-pad {
   left: 0;
-  bottom: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: max(12px, var(--gap));
 }
 .touch .dash {
-  --horn-size: clamp(46px, min(7.8cqw, 14cqh), 67px);
+  --horn-size: clamp(44px, min(7.4cqw, 12cqh), 62px);
 }
 .touch .horn {
   --horn: var(--horn-size);
 }
 .touch .dial {
-  left: calc(var(--edge) + var(--horn-size) + clamp(10px, 1.8cqw, 25px));
+  left: calc(var(--edge) + var(--nos-size) + clamp(10px, 1.8cqw, 25px));
   right: auto;
   font-size: clamp(98px, min(21cqw, 33cqh), 230px);
 }
@@ -646,7 +723,7 @@
     --size: clamp(53px, 17.35cqw, 106px);
     --gap: 1.75cqw;
   }
-  .pedal:not(.horn) {
+  .brake-pad .pedal {
     width: calc(var(--size) * 1.13);
     font-size: clamp(15px, 4.3cqw, 23px);
     border-radius: 15px;
@@ -665,9 +742,17 @@
     top: calc(max(2.4cqh, var(--safe-top)) + clamp(75px, 12cqw, 110px));
     left: 56.35%;
   }
-  .race:not(.touch) .horn-pad {
+  .touch .pedals .aux-pad {
+    flex-direction: row-reverse;
+  }
+  .race:not(.touch) .aux-pad {
     left: 0;
-    bottom: calc(var(--lower) + 52px);
+    bottom: 56px;
+  }
+  .race:not(.touch) .dial {
+    right: var(--far);
+    transform: none;
+    bottom: calc(var(--lower) + 56px);
   }
   .touch .auto-help {
     top: max(calc(var(--upper) + 49px), 8.5cqh);
@@ -755,14 +840,11 @@
   .pedals {
     --size: clamp(55px, min(20.5cqh, 10.95cqw), 93px);
   }
-  .pedals.manual .pedal:not(.horn) {
+  .pedals.manual .brake-pad .pedal {
     width: calc(var(--size) * 1.04);
   }
   .touch .auto-help {
     bottom: calc(var(--lower) + 21cqh + 14px);
-  }
-  .race:not(.touch) .horn-pad {
-    left: calc(20cqw - 2px);
   }
   .rear-mirror {
     left: 46%;
@@ -791,15 +873,25 @@
   .pedals {
     --size: clamp(48px, 13.6cqw, 58px);
   }
-  .race:not(.touch) .horn-pad {
+}
+
+@container race (min-aspect-ratio: 1.121) and (max-width: 1120px) {
+  .race:not(.touch) .aux-pad {
     left: 0;
-    bottom: calc(100% + 80px);
+  }
+  .race:not(.touch) .minimap {
+    top: calc(var(--upper) + clamp(60px, 14cqh, 110px));
+    bottom: auto;
+    width: 15cqw;
+  }
+  .race:not(.touch) .drift-score ~ .minimap {
+    margin-top: 25px;
   }
 }
 
 /* A near-square playfield leaves little space under the chase camera.
    Keep the dial beside the car and above the controls on these screens. */
-@container race (min-aspect-ratio: 0.63) and ((max-aspect-ratio: 1.12) or ((max-width: 460px) and (min-height: 310px))) {
+@container race (min-aspect-ratio: 0.63) and (max-aspect-ratio: 1.12) {
   .dial,
   .touch .dial {
     transform: none;
@@ -812,6 +904,30 @@
   .touch .dial {
     left: var(--edge);
     right: auto;
-    bottom: calc(var(--lower) + var(--horn-size) + 10px);
+    bottom: calc(var(--lower) + var(--nos-size) + 10px);
+  }
+}
+@container race (max-height: 390px) and (max-aspect-ratio: 1.12) {
+  .minimap,
+  .touch .minimap {
+    width: 18cqw;
+  }
+  .race:not(.touch) .dial {
+    bottom: calc(var(--lower) + 28px);
+  }
+  .race:not(.touch) .key-help {
+    font-size: 10px;
+    bottom: 1%;
+    padding: 3px 5px;
+  }
+}
+@container race (min-aspect-ratio: 1.121) and (max-width: 540px) {
+  .race:not(.touch) .aux-pad {
+    flex-direction: column;
+    align-items: center;
+  }
+  .race:not(.touch) .key-help {
+    gap: 5px;
+    padding: 4px;
   }
 }

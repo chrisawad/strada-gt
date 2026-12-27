@@ -94,6 +94,17 @@ async function enter(url, name, paint) {
   await page.goto(url, { waitUntil: 'domcontentloaded' })
   return page
 }
+async function burst(page) {
+  const level = page.locator('.pedal.nos small')
+  await expect(level).toHaveText('100%')
+  await page.keyboard.down('n')
+  await expect(level).not.toHaveText('100%', wait)
+  await page.keyboard.up('n')
+  await expect(page.locator('.nos-pad')).toHaveAttribute('data-boosting', 'false', wait)
+  const saved = await level.textContent()
+  return saved === 'Empty' ? '0%' : saved
+}
+
 async function room(url) {
   const a = await enter(url, 'Ariel', 0)
   await click(a, 'Multiplayer')
@@ -231,6 +242,9 @@ async function room(url) {
   await expect(a.locator('.rear-mirror')).toBeHidden()
   console.log('PASS  A trailing driver appears in the hood mirror, hidden in chase view')
   console.log('PASS  Independent controls and replicated positions')
+  const saved = await burst(a)
+  await expect(viewer.locator('.nos-gauge span')).toHaveText([saved, '100%'], wait)
+  console.log('PASS  Host NOS reaches the guest’s paired TV with the other tank untouched')
   await click(b, 'Race menu')
   await click(b, 'Manage Cast')
   await expect(b.locator('.tv-picture dd').last()).toHaveText('1280 × 720', wait)
@@ -242,6 +256,7 @@ async function room(url) {
     await click(b, choice)
     await expect(viewer.locator('#screen')).toHaveAttribute('data-view', view, wait)
     await expect(viewer.locator('.driver b')).toHaveText(['Ariel', 'Blair'], wait)
+    await expect(viewer.locator('.nos-gauge span')).toHaveText([saved, '100%'], wait)
     await expect(button(b, choice)).toHaveAttribute('aria-pressed', 'true')
   }
   await click(b, 'Auto')
@@ -331,13 +346,18 @@ async function sixDriverRace(host, friends) {
       return speeds.length === 6 && speeds.every((speed) => Number.parseInt(speed) > 61)
     }, wait)
     .toBeTruthy()
-  if (process.env.SAVE_CAST) await viewer.screenshot({ path: 'screenshots/six-drivers.jpg', quality: 95 })
+  const saved = await burst(caster)
+  const levels = names.map((name) => name === 'Ellis' ? saved : '100%')
+  await expect(viewer.locator('.nos-gauge span')).toHaveText(levels, wait)
+  if (process.env.SAVE_CAST) await viewer.screenshot({ path: 'screenshots/nos-six-drivers.jpg', quality: 95 })
   console.log('PASS  All six players racing on a TV paired by link from the fifth driver')
   for (const guest of friends.slice(0, 2)) {
     await click(guest, 'Race menu')
     await click(guest, 'Leave room')
     names.splice(2, 1)
+    levels.splice(2, 1)
     await expect(viewer.locator('.driver b')).toHaveText(names, wait)
+    await expect(viewer.locator('.nos-gauge span')).toHaveText(levels, wait)
   }
   await viewer.setViewportSize({ width: 768, height: 1024 })
   await expect.poll(async () => (await viewer.locator('.seat').first().boundingBox())?.height).toBe(512)

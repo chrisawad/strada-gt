@@ -228,6 +228,42 @@ h1 {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+.nos-gauge:not([hidden]) {
+  position: absolute;
+  bottom: calc(5% + 2.1em);
+  left: 5%;
+  display: flex;
+  align-items: center;
+  gap: 0.46em;
+  padding: 0.24em 0.46em;
+  font-size: 0.78em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background: #041321d9;
+  border-radius: 0.18em;
+  color: #56edff;
+}
+.nos-gauge b {
+  font: italic 800 1.3em/1 Barlow, sans-serif;
+}
+.nos-gauge i {
+  width: 3.9em;
+  height: 0.54em;
+  background: repeating-linear-gradient(90deg, transparent 0 11%, #092835 11% 12.5%),
+    linear-gradient(to right, currentColor var(--remaining), #325062 var(--remaining));
+}
+.nos-gauge span {
+  min-width: 2.95em;
+  text-align: right;
+}
+.nos-gauge.injecting {
+  color: #051724;
+  text-shadow: none;
+  background: #53ecff;
+}
+.nos-gauge.injecting i {
+  color: white;
+}
 .cue {
   left: 50%;
   top: 24%;

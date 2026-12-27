@@ -10,7 +10,7 @@ import {
   type Pedals,
   type RaceState,
 } from '../src/online/rules.ts'
-import { botInput, cloneCar, drive, neutral, packInput, unpackInput } from '../src/game/drive.ts'
+import { botInput, cloneCar, drive, neutral, nosCapacity, packInput, unpackInput } from '../src/game/drive.ts'
 import { getTrack } from '../src/game/tracks.ts'
 
 const settings = { track: 'riviera', laps: 1 } as const
@@ -27,6 +27,39 @@ const start = () => {
   assert.equal(act(s, 1, 'ready'), true)
   return s
 }
+
+test('the host meters separate NOS tanks through overlapping packets, restoration and a rematch', () => {
+  const race = start()
+  const send = (from: number, count: number, nos: boolean): Pedals => ({
+    type: 'pedals',
+    heat: race.heat,
+    seat: 1,
+    from,
+    inputs: Array(count).fill(packInput({ ...neutral(), throttle: 1, nos })),
+  })
+  const launch = send(0, 10, true)
+  assert.ok(isPacket(launch) && applyPacket(race, 1, launch))
+  assert.ok(!applyPacket(race, 1, launch))
+  assert.ok(applyPacket(race, 1, send(5, 10, true)))
+  assert.equal(race.cars[0].nos, nosCapacity)
+  assert.equal(race.cars[1].nos, nosCapacity - 15)
+  assert.ok(validRace(race))
+  const restored = snapshot(race)
+  assert.ok(applyPacket(restored, 1, send(15, 10, false)))
+  assert.equal(restored.cars[1].nos, nosCapacity - 15)
+  assert.ok(!restored.cars[1].boosting)
+  for (let i = 25; i < nosCapacity + 25; i += 10)
+    assert.ok(applyPacket(restored, 1, send(i, 10, true)))
+  assert.equal(restored.cars[1].nos, 0)
+  assert.ok(!restored.cars[1].boosting && validRace(restored))
+  for (const nos of [-1, nosCapacity + 1, 0.5]) {
+    const bad = snapshot(restored)
+    bad.cars[1].nos = nos
+    assert.ok(!validRace(bad))
+  }
+  assert.ok(act(restored, 0, 'grid'))
+  assert.ok(restored.cars.every((c) => c.nos === nosCapacity && !c.boosting))
+})
 
 test('a finish snapshot crossing a packet in flight cannot strand the second driver', () => {
   const host = start()

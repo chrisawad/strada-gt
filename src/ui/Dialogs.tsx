@@ -18,7 +18,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
-import { difficulties, paintNames, paints, views } from '../game/drive.ts'
+import { difficulties, hz, nosCapacity, paintNames, paints, views } from '../game/drive.ts'
 import { bestFor, setupKey, validName, type Profile } from '../game/profile.ts'
 import { circuits } from '../game/tracks.ts'
 import { formatClock, ordinal } from '../game/math.ts'
@@ -352,6 +352,7 @@ export function Controls({ p }: { p: Profile }) {
           ['Accelerate', '↑', 'W'],
           ['Brake', '↓', 'S'],
           ['Handbrake', 'Space'],
+          ['NOS boost', 'N', 'Shift'],
           ['Horn', 'H'],
           ['Camera', 'C'],
           ['Sound', 'M'],
@@ -372,6 +373,10 @@ export function Controls({ p }: { p: Profile }) {
         slide across the center to switch directions. Touch takes priority over tilt until you let go.
       </p>
       <p className="hint">
+        <strong>NOS</strong> · Hold the blue button to boost. Release to save the rest. You get{' '}
+        {nosCapacity / hz} seconds per race, one per segment. Braking or drifting cuts the boost.
+      </p>
+      <p className="hint">
         <strong>Harbor Drift</strong> · Slide through a bend, then drift the other way within 2.4 seconds to
         build a multiplier up to 5×. Hitting a wall or leaving the asphalt breaks the chain. Finish times
         still decide the race.
@@ -385,7 +390,7 @@ export function Controls({ p }: { p: Profile }) {
       </p>
       <p className="hint">
         <strong>Gamepad</strong> · Use the left stick, right trigger for gas, left trigger to brake, X for the
-        handbrake, Y for the camera and LB or the left stick button for the horn.
+        handbrake, RB for NOS, Y for the camera and LB or the left stick button for the horn.
       </p>
       <p className="hint">
         <strong>Hood camera</strong> · The rear-view mirror appears when another driver closes in behind you.

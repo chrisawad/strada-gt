@@ -3,10 +3,22 @@ import type { Track } from './tracks.ts'
 
 export const hz = 60
 export const step = 1 / hz
-export type Controls = { steer: number; throttle: number; brake: number; handbrake: boolean; horn?: boolean }
+export type Controls = {
+  steer: number
+  throttle: number
+  brake: number
+  handbrake: boolean
+  horn?: boolean
+  nos?: boolean
+}
 export const neutral = (): Controls => ({ steer: 0, throttle: 0, brake: 0, handbrake: false })
 export const hornBit = 1 << 25
-export const handling = 2
+const nosBit = 1 << 26
+export const handling = 3
+// Count the bottle in simulation ticks so repeated short bursts cost exactly
+// the same as one long hold, independent of the renderer or network cadence.
+export const nosCapacity = 8 * hz
+export const nosPercent = (ticks: number) => Math.ceil((100 * ticks) / nosCapacity)
 const assistance = 0.42
 
 export const paints = ['#075fff', '#ff3824', '#ffd220', '#f3f3ee', '#1bc79a', '#a275fd', '#fa6011', '#28d9fc']
@@ -35,6 +47,8 @@ export function makeCar(grid: number, name: string, paint: number, solo = false)
     skid: 0,
     drafting: 0,
     braking: false,
+    nos: nosCapacity,
+    boosting: false,
     ticks: 0,
     finish: 0,
     laps: [] as number[],
@@ -53,7 +67,8 @@ export function packInput(u: Controls) {
     Math.round(clamp(u.throttle) * 255) * 256 +
     Math.round(clamp(u.brake) * 255) * 65536 +
     (u.handbrake ? 16777216 : 0) +
-    (u.horn ? hornBit : 0)
+    (u.horn ? hornBit : 0) +
+    (u.nos ? nosBit : 0)
   )
 }
 export function unpackInput(bits: number): Controls {
@@ -63,10 +78,11 @@ export function unpackInput(bits: number): Controls {
     brake: ((bits >> 16) & 255) / 255,
     handbrake: (bits & 16777216) !== 0,
     horn: (bits & hornBit) !== 0,
+    nos: (bits & nosBit) !== 0,
   }
 }
 export const isInput = (n: unknown): n is number =>
-  typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 2 ** 26 && (n & 255) < 255
+  typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 2 ** 27 && (n & 255) < 255
 
 // The car lives in the road's moving reference frame. s is distance along
 // the centreline, x is signed offset to the right, yaw is relative heading.
@@ -107,21 +123,31 @@ function integrate(c: Car, u: Controls, track: Track, assist: boolean, model: nu
       c.shift = 0.11
     }
   }
+  // NOS opens the throttle, including with manual pedals. The brakes have
+  // priority, so a slide or a stop never spends any of the remaining tank.
+  const inject = model >= 3 && !!u.nos && c.nos > 0 && !u.handbrake && u.brake <= 0.04
+  if (inject) c.nos--
+  c.boosting = inject && c.nos > 0
+  const throttle = inject ? 1 : u.throttle
   const revs = v / topGearSpeeds[c.gear]
-  c.rpm = damp(c.rpm, clamp(revs * 8420 + u.throttle * 560, 1050 + u.throttle * 2100, 8680), 18, step)
+  c.rpm = damp(c.rpm, clamp(revs * 8420 + throttle * 560, 1050 + throttle * 2100, 8680), 18, step)
   const oversteer = u.handbrake && v > 10
   const sliding = !classic && oversteer && Math.abs(c.steer) > 0.08 && u.brake < 0.1
   const driftZone = sliding && track.info.id === 'harbor'
   // Trail the throttle in a slide. The service brake always cuts the throttle.
   const gas = sliding
-    ? u.throttle * (driftZone ? 0.64 : 0.42)
+    ? throttle * (driftZone ? 0.64 : 0.42)
     : c.braking || (!classic && u.brake > 0.04)
       ? 0
-      : u.throttle
+      : throttle
   const force = (c.shift > 0 ? 0.16 : 1) * gas * (10.65 - 0.075 * v) * (1 - 0.19 * Math.pow(revs - 0.74, 2))
+  // Build thrust with traction off the line and soften it through shifts.
+  // Releasing the button removes thrust while preserving road speed.
+  const boost = inject ? (5.5 + 4 * clamp(v / 24)) * (c.shift > 0 ? 0.54 : 1) : 0
   const drag = 0.57 + 0.00081 * v * v + (1 - gas) * 0.88 + (onDirt ? v * 0.296 + 1.6 : 0)
   const accel =
-    force -
+    force +
+    boost -
     drag -
     9.81 * f.slope -
     (classic ? 17.8 : 19.5) * track.grip * u.brake -
@@ -178,7 +204,10 @@ function finishStep(c: Car, before: number, length: number, totalLaps: number) {
   if (c.s >= line) {
     const end = (c.ticks + clamp((line - before) / (c.s - before))) * step
     c.laps.push(end)
-    if (c.laps.length === totalLaps) c.finish = end
+    if (c.laps.length === totalLaps) {
+      c.finish = end
+      c.boosting = false
+    }
   }
   c.ticks++
 }
@@ -397,6 +426,7 @@ export class Cooldown {
       if (!copy) {
         copy = cloneCar(official)
         copy.finish = 0
+        copy.boosting = false
         this.cars.set(official.paint, copy)
       }
       moving.push(copy)

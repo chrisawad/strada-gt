@@ -1,10 +1,10 @@
-import { namespace, type Frame } from './protocol.ts'
+import { namespace, type Frame, type Tank } from './protocol.ts'
 import { readTVStats } from './stats.ts'
 import type { TVGraphics, TVStats } from './performance.ts'
 
 export type Delivery = 'checking' | 'received' | 'legacy' | 'waiting'
 export type CastPacket =
-  | { type: 'raceState'; snapshot: Frame; graphics?: TVGraphics }
+  | { type: 'raceState'; snapshot: Frame; graphics?: TVGraphics; tanks?: Tank[] }
   | { type: 'getDisplayStatus'; requestId: number }
   | { type: 'part'; start: true; end: true; data: string }
 type Reply = (channel: string, data: unknown) => void
@@ -25,6 +25,7 @@ type Sender = {
 export function castDelivery(sender: Sender, notify: (delivery: Delivery, stats?: TVStats) => void) {
   let session: Session | undefined
   let latest: Frame | undefined
+  let tanks: Tank[] | undefined
   let graphics: TVGraphics = 'Auto'
   let target = 0
   let requestId = 1_000_000
@@ -38,7 +39,7 @@ export function castDelivery(sender: Sender, notify: (delivery: Delivery, stats?
     // from metadata added to the outer Cast message by the route.
     return legacy
       ? { type: 'part', start: true, end: true, data: JSON.stringify(snapshot) }
-      : { type: 'raceState', snapshot, graphics }
+      : { type: 'raceState', snapshot, graphics, tanks }
   }
   function schedule(ms: number) {
     clearTimeout(timer)
@@ -103,11 +104,12 @@ export function castDelivery(sender: Sender, notify: (delivery: Delivery, stats?
     legacy = !session
     notify(legacy ? 'legacy' : 'checking')
   }
-  function send(frame: Frame, mode: TVGraphics = 'Auto') {
+  function send(frame: Frame, mode: TVGraphics = 'Auto', gauges?: Tank[]) {
     const paused = frame.stage === 'paused' && latest?.stage !== 'paused'
     const switched = graphics !== mode
     graphics = mode
     latest = frame
+    tanks = gauges
     sender.send(packet(frame))
     if (legacy || !session) return
     if (!target || switched) target = frame.revision

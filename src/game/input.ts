@@ -3,7 +3,7 @@ import { neutral, type Controls } from './drive.ts'
 import type { Profile } from './profile.ts'
 import { normalizedTilt, tilt, TiltDrift } from './tilt.ts'
 
-export type Button = 'left' | 'right' | 'gas' | 'brake' | 'handbrake' | 'horn'
+export type Button = 'left' | 'right' | 'gas' | 'brake' | 'handbrake' | 'horn' | 'nos'
 const bindings: Record<string, Button> = {
   ArrowUp: 'gas',
   KeyW: 'gas',
@@ -15,6 +15,9 @@ const bindings: Record<string, Button> = {
   KeyD: 'right',
   Space: 'handbrake',
   KeyH: 'horn',
+  KeyN: 'nos',
+  ShiftLeft: 'nos',
+  ShiftRight: 'nos',
 }
 
 export class Input {
@@ -131,6 +134,7 @@ export class Input {
       brake = Math.max(brake, key(6), key(1))
       hand = Math.max(hand, key(2))
       if (key(4) > 0.5 || key(10) > 0.5) this.active.add('horn')
+      if (key(5) > 0.5) this.active.add('nos')
       for (const k of [3, 9]) {
         if (key(k) > 0.5) {
           if (!this.fired.has(k)) this.event(k === 3 ? 'camera' : 'pause')
@@ -173,6 +177,7 @@ export class Input {
       throttle: settings.throttle === 'Auto' ? 1 : gas,
       brake,
       handbrake: hand > 0.5,
+      nos: this.active.has('nos'),
       horn,
     }
   }

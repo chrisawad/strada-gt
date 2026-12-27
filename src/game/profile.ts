@@ -121,7 +121,7 @@ export function getGhost(track: CircuitId) {
     r.tape.length > 54000 ||
     !r.tape.every(isInput) ||
     typeof r.assist !== 'boolean' ||
-    (r.model !== undefined && r.model !== handling)
+    (r.model !== undefined && r.model !== 2 && r.model !== handling)
   )
     return null
   return { tape: r.tape as number[], assist: r.assist as boolean, model: Number(r.model ?? 1) }
