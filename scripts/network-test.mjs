@@ -79,7 +79,10 @@ async function enter(url, name, paint) {
     {
       name,
       paint,
-      laps: 1,
+      // A host keeps driving while the guest switches TV renderers. On a
+      // software GPU this can take longer than a lap. Keep the end-race
+      // action available and reserve one lap for the finish-line test.
+      laps: full ? 1 : 3,
       track: circuit,
       throttle: 'Auto',
       quality: process.env.SAVE_RACE ? 'High' : 'Low',
