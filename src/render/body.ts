@@ -61,10 +61,10 @@ const paint = 0,
   carbon = 10
 const ring = (u: number) => [Math.cos(u * TAU), Math.sin(u * TAU)]
 
-export function bodyGeometry(detail: boolean) {
+export function bodyGeometry(detail: boolean, distant = false) {
   const m = new MeshBuilder()
-  const lat = detail ? 19 : 9,
-    lon = detail ? 87 : 36
+  const lat = detail ? 19 : distant ? 5 : 9,
+    lon = detail ? 87 : distant ? 24 : 36
   const zAt = (v: number) => mix(-2.33, 2.235, v)
   const sidePoint = (z: number, s: number, k: number) => {
     const w = width(z)
@@ -514,9 +514,9 @@ export function bodyGeometry(detail: boolean) {
   return m.build()
 }
 
-export function wheelGeometry(detailed: boolean) {
+export function wheelGeometry(detailed: boolean, distant = false) {
   const m = new MeshBuilder()
-  const segments = detailed ? 40 : 22
+  const segments = detailed ? 40 : distant ? 12 : 22
   const strip = (a: number, b: number, x: number, x2: number, color: number, kind: number) => {
     m.panel(
       segments,
@@ -531,6 +531,14 @@ export function wheelGeometry(detailed: boolean) {
     )
   }
   strip(0.35, 0.35, -0.14, 0.125, 0x111214, tire)
+  if (distant) {
+    // A rival's spinning rim occupies a handful of pixels on a TV. Keep
+    // the tyre and its highlight without machining each spoke and bolt.
+    strip(0.35, 0.266, 0.125, 0.155, 0x17181b, tire)
+    strip(0.266, 0.239, 0.155, 0.155, 0x9da2a8, chrome)
+    strip(0.239, 0, 0.155, 0.146, 0x30343b, trim)
+    return m.build()
+  }
   strip(0.35, 0.331, 0.125, 0.15, 0x242426, tire)
   strip(0.331, 0.266, 0.15, 0.156, 0x121316, tire)
   strip(0.266, 0.258, 0.156, 0.158, 0xb1bac5, chrome)

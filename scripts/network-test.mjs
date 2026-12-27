@@ -232,6 +232,18 @@ async function room(url) {
   await click(b, 'Manage Cast')
   await expect(b.locator('.tv-picture dd').last()).toHaveText('1280 × 720', wait)
   await expect(b.locator('.tv-picture dd').first()).toHaveText(/\d+ × \d+/, wait)
+  for (const [choice, view] of [
+    ['Light', 'light'],
+    ['3D', '3d'],
+  ]) {
+    await click(b, choice)
+    await expect(viewer.locator('#screen')).toHaveAttribute('data-view', view, wait)
+    await expect(viewer.locator('.driver b')).toHaveText(['Ariel', 'Blair'], wait)
+    await expect(button(b, choice)).toHaveAttribute('aria-pressed', 'true')
+  }
+  await click(b, 'Auto')
+  await expect(viewer.locator('.driver b')).toHaveText(['Ariel', 'Blair'], wait)
+  console.log('PASS  The paired TV switches graphics while preserving camera order')
   await click(b, 'Continue')
   await click(b, 'Resume')
   console.log('PASS  The paired TV reports its picture size to the casting driver')

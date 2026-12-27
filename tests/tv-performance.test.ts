@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { TVPerformance, resolutions, surfacePixels, type TVLayout } from '../src/cast/performance.ts'
 import { readTVStats } from '../src/cast/stats.ts'
+import { TVHistory } from '../src/cast/history.ts'
+import type { Frame } from '../src/cast/protocol.ts'
 
 const hd = { width: 1280, height: 720 }
 const full = { width: 1920, height: 1080 }
@@ -118,6 +120,7 @@ test('a steady 28 Hz display recovers even when a startup hitch spoils one windo
     assert.deepEqual(startup.tv.size, hd)
     // Force two genuine drops and wait at the device's measured ceiling.
     const { tv, run } = trial({ webgl })
+    run(28)
     assert.deepEqual(run(12, 2), ['resize', 'resize'])
     assert.equal(tv.size.height, 360)
     run(28, 10)
@@ -155,9 +158,70 @@ test('a failed upgrade waits for healthy time even across a second resolution dr
   run(30, 5)
   assert.deepEqual(tv.size, hd)
   run(30, 18)
-  assert.deepEqual(tv.size, hd)
+  assert.deepEqual(tv.size, { width: 1440, height: 810 })
   run(30)
   assert.equal(tv.size.height, 900)
+})
+const tvSurface = { width: 1918, height: 1078 }
+test('an uneven 33 fps can recover from 540p without ignoring long stalls', () => {
+  const { tv, run, stall } = trial({ surface: tvSurface, webgl: false })
+  run(12)
+  assert.equal(tv.size.height, 540)
+  const uneven = (seconds: number) => {
+    // Two 50ms gaps, 8 short frames and 23 two-refresh frames per second.
+    for (let s = 0; s < seconds; s++)
+      for (let i = 0; i < 33; i++)
+        stall((1000 / 60) * (i === 8 || i === 25 ? 3 : (i % 4 === 0 && i < 32) || i === 2 ? 1 : 2))
+  }
+  uneven(5)
+  assert.equal(tv.stats?.fps, 33)
+  assert.deepEqual(tv.size, { width: 1281, height: 720 })
+  for (let s = 0; s < 6; s++) {
+    stall(105)
+    for (let i = 0; i < 32; i++) stall(895 / 32)
+  }
+  assert.equal(tv.size.height, 720)
+  uneven(6)
+  assert.deepEqual(tv.size, tvSurface)
+})
+test('Light finds a sustainable step between 540p and 720p and remembers only proven sizes', () => {
+  const { tv, run } = trial({ surface: tvSurface, webgl: false })
+  run(12)
+  run(33, 5)
+  assert.equal(tv.proven?.height, 540)
+  assert.equal(tv.size.height, 720)
+  run(22, 2)
+  run(33, 5)
+  assert.deepEqual(tv.size, { width: 1121, height: 630 })
+  assert.equal(tv.proven?.height, 540)
+  run(33, 19)
+  assert.equal(tv.size.height, 720)
+  run(22, 2)
+  run(33, 40)
+  assert.equal(tv.size.height, 630)
+  assert.deepEqual(tv.size, tv.proven)
+  const again = trial({ surface: tvSurface, webgl: false, start: tv.proven })
+  assert.deepEqual(again.tv.size, tv.size)
+  again.run(30, 10)
+  assert.deepEqual(again.tv.size, tvSurface)
+  assert.deepEqual(trial({ start: uhd }).tv.size, hd)
+})
+test('Auto detects a very slow 3D start within a second and ignores one slow paint', () => {
+  const { run } = trial()
+  assert.deepEqual(run(12), ['resize', 'resize', 'fallback'])
+  const start = trial()
+  start.stall(380)
+  assert.deepEqual(start.run(60, 2), [])
+  assert.deepEqual(start.tv.size, hd)
+})
+test('3D keeps scaling without leaving WebGL, even with sustained slow frames', () => {
+  const { tv, run } = trial({ surface: tvSurface, keep3D: true })
+  assert.deepEqual(run(12, 12), ['resize', 'resize'])
+  assert.equal(tv.size.height, 360)
+  assert.equal(tv.stats?.view, '3D')
+  assert.equal(tv.stats?.fps, 12)
+  run(30, 20)
+  assert.deepEqual(tv.size, tvSurface)
 })
 test('pausing keeps the readout without counting time away as load or upgrade headroom', () => {
   const { tv, run, stall } = trial({ surface: uhd })
@@ -189,4 +253,39 @@ test('the diagnostics channel accepts old rates and ignores unrelated or impossi
   }
   assert.equal(readTVStats({ ...old, picture: { ...picture, reason: 'other' } })?.picture?.reason, undefined)
   assert.equal(readTVStats({ ...old, view: '3D', picture })?.picture?.reason, undefined)
+  const last3D = { fps: 12, height: 360 }
+  const status = { ...old, picture: { ...picture, last3D } }
+  assert.deepEqual(readTVStats(status), status)
+  for (const invalid of [{ fps: -3 }, { fps: 900 }, { height: 0 }, { height: 5000 }]) {
+    const picture = { ...status.picture, last3D: { ...last3D, ...invalid } }
+    assert.equal(readTVStats({ ...old, picture })?.picture?.last3D, undefined)
+  }
+  assert.equal(readTVStats({ ...status, view: '3D' })?.picture?.last3D, undefined)
+})
+
+test('TV start settings are scoped to circuit, race type, surface and driver count and expire after a day', () => {
+  const log = new TVHistory()
+  const race: Frame = {
+    type: 'raceView',
+    revision: 10,
+    stage: 'running',
+    mode: 'Race',
+    track: 'hakone',
+    time: 15,
+    count: 0,
+    laps: 2,
+    units: 'km/h',
+    cars: [],
+  }
+  const item = { surface: tvSurface, size: { width: 960, height: 540 }, view: 'Light' as const, measured: 1 }
+  log.save(race, 1, item)
+  assert.deepEqual(log.load(race, 1, tvSurface, 6000), item)
+  assert.equal(log.load({ ...race, track: 'riviera' }, 1, tvSurface, 6000), undefined)
+  assert.equal(log.load({ ...race, mode: 'Time trial' }, 1, tvSurface, 6000), undefined)
+  assert.equal(log.load(race, 2, tvSurface, 6000), undefined)
+  assert.equal(log.load(race, 1, full, 6000), undefined)
+  assert.equal(log.load(race, 1, tvSurface, 0), undefined)
+  assert.equal(log.load(race, 1, tvSurface, 86400001), undefined)
+  log.save(race, 1, { ...item, size: uhd })
+  assert.equal(log.load(race, 1, tvSurface, 6000), undefined)
 })

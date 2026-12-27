@@ -6,7 +6,16 @@ import { createWorld, type Tile, type World } from '../render/world.ts'
 import { splitGrid, toCar, validFrame, type Frame } from './protocol.ts'
 import { liteView, prepareCars } from './lite.ts'
 import { RacePlayback } from './playback.ts'
-import { surfacePixels, TVPerformance, type TVSize, type LightReason, type TVStats } from './performance.ts'
+import {
+  readGraphics,
+  surfacePixels,
+  TVPerformance,
+  type TVGraphics,
+  type TVSize,
+  type LightReason,
+  type TVStats,
+} from './performance.ts'
+import { TVHistory, type TVStart } from './history.ts'
 import { mountSpeedometer, speedReading } from '../ui/speedometer.ts'
 
 function tag<K extends keyof HTMLElementTagNameMap>(name: K, cls: string, text = '') {
@@ -87,12 +96,16 @@ export class Television {
   private cells: Tile[] = []
   private playback = new RacePlayback()
   private performance?: TVPerformance
+  private graphics: TVGraphics = 'Auto'
+  private history = new TVHistory()
+  private hint?: TVStart
+  private last3D?: { fps: number; height: number }
   private gl?: WebGL2RenderingContext
   private limit?: TVSize
   private reason?: LightReason
   private reflections = false
   private density = 1
-  private compactNext = false
+  private compactNext?: Frame['track']
   private current: Car[] = []
   private cooldown = new Cooldown()
   private results?: HTMLElement
@@ -119,16 +132,17 @@ export class Television {
   }
   stats(): TVStats | undefined {
     const perf = this.performance
-    if (!perf?.stats || !this.canvas) return
+    if (!perf || !this.canvas || (!perf.stats && this.latest?.stage !== 'paused')) return
     const { surface } = perf.layout
     return {
-      ...perf.stats,
+      ...(perf.stats ?? { fps: 0, updates: 0, view: this.world ? '3D' : 'Light', measuring: true }),
       picture: {
         width: this.gl?.drawingBufferWidth ?? this.canvas.width,
         height: this.gl?.drawingBufferHeight ?? this.canvas.height,
         surfaceWidth: surface.width,
         surfaceHeight: surface.height,
         ...(this.reason ? { reason: this.reason } : {}),
+        ...(this.last3D ? { last3D: this.last3D } : {}),
       },
     }
   }
@@ -146,6 +160,7 @@ export class Television {
     this.focus = 0
     this.prev = this.hud = this.sceneTime = 0
     this.performance = undefined
+    this.last3D = this.hint = undefined
     this.gl = this.limit = this.reason = undefined
     this.reflections = false
     cancelAnimationFrame(this.schedule)
@@ -157,7 +172,7 @@ export class Television {
     clearTimeout(this.timeout)
     this.release()
     this.key = ''
-    this.compactNext = false
+    this.compactNext = undefined
     this.latest = undefined
     this.playback = new RacePlayback()
     this.current = []
@@ -165,8 +180,9 @@ export class Television {
     this.root.style.backgroundImage = cover('riviera')
     this.root.append(logo(), tag('h1', '', message))
   }
-  receive = (incoming: unknown) => {
+  receive = (incoming: unknown, graphics?: unknown) => {
     if (!validFrame(incoming) || (this.latest && incoming.revision <= this.latest.revision)) return
+    this.graphics = readGraphics(graphics)
     const previous = this.latest
     const v = (this.latest = incoming)
     const resultsChanged = (v.stage === 'results') !== (previous?.stage === 'results')
@@ -187,7 +203,7 @@ export class Television {
       this.standings(v)
       return
     }
-    const key = [v.track, v.mode].join('-')
+    const key = [v.track, v.mode, this.graphics].join('-')
     const restarting =
       previous &&
       (previous.stage === 'running' ||
@@ -263,13 +279,17 @@ export class Television {
     const abort = (this.signal = new AbortController())
     const track = getTrack(v.track)
     const canvas = tag('canvas', 'track')
-    const solo = v.mode !== 'Multiplayer' || v.cars.length === 1
-    const detailed = solo && !this.compactNext
-    this.compactNext = false
+    const seats = v.mode === 'Multiplayer' ? v.cars.length : 1
+    const surface = surfacePixels(innerWidth, innerHeight, window.devicePixelRatio)
+    const saved = this.history.load(v, seats, surface)
+    const remembered = this.graphics === 'Auto' && saved?.view === 'Light'
+    const detailed = seats === 1 && this.compactNext !== v.track && saved?.view !== 'Light'
+    this.compactNext = undefined
     let lost = false
     let gl: WebGL2RenderingContext | null = null
     try {
-      gl = openGL(canvas, detailed)
+      if (remembered) this.reason = 'remembered'
+      else if (this.graphics !== 'Light') gl = openGL(canvas, detailed)
       if (gl) {
         canvas.addEventListener('webglcontextlost', (e) => {
           if (abort.signal.aborted) return
@@ -278,7 +298,7 @@ export class Television {
           this.fallback('lost')
         })
         const limit = gpuLimit(gl)
-        const world = await createWorld(canvas, track, detailed ? 'TV' : 'Low', abort.signal)
+        const world = await createWorld(canvas, track, detailed ? 'TV' : 'TV compact', abort.signal)
         if (abort.signal.aborted || lost || gl.isContextLost()) {
           world.dispose()
           if (abort.signal.aborted) return
@@ -290,16 +310,16 @@ export class Television {
           this.canvas = canvas
           this.reflections = detailed && (track.info.weather === 'Rain' || track.info.id === 'harbor')
         }
-      } else this.reason = 'unavailable'
+      } else if (!remembered && this.graphics !== 'Light') this.reason = 'unavailable'
     } catch {
       if (abort.signal.aborted) return
       this.reason = lost || gl?.isContextLost() ? 'lost' : 'failed'
     }
     if (!this.world) {
-      this.compactNext = this.reason === 'lost' || this.reason === 'failed'
+      if (this.reason === 'lost' || this.reason === 'failed') this.compactNext = v.track
       this.canvas = tag('canvas', 'track')
       this.flat = liteView(this.canvas, track)
-    } else {
+    } else if (this.graphics === 'Auto') {
       // The first Canvas draw can take much longer than later frames.
       // Pay that one-time cost while the TV is still loading the circuit.
       try {
@@ -338,8 +358,10 @@ export class Television {
   }
   private fallback(reason: LightReason) {
     if (!this.latest || !this.world || !this.canvas) return
+    if (reason === 'slow' && this.performance?.stats)
+      this.last3D = { fps: this.performance.stats.fps, height: this.canvas.height }
     this.reason = reason
-    this.compactNext = true
+    this.compactNext = this.latest.track
     this.signal?.abort()
     const art = this.world.art
     this.world.dispose()
@@ -402,14 +424,42 @@ export class Television {
       previous.surface.height === surface.height
     )
       return
+    // A slowdown measured with more cameras or a different screen size
+    // must not teach the new layout to skip its own 3D test next race.
+    if (previous) this.last3D = undefined
+    const hint = this.latest && this.history.load(this.latest, seats, surface)
+    this.hint = hint?.view === (this.world ? '3D' : 'Light') ? hint : undefined
     this.performance = new TVPerformance({
       surface,
       limit: this.limit,
       seats,
       webgl: !!this.world,
       reflections: this.reflections,
+      keep3D: this.graphics === '3D',
+      start: this.hint?.size,
     })
     this.sizeCanvas()
+  }
+  private rememberPicture(frame: Frame) {
+    const perf = this.performance
+    if (
+      !perf?.proven ||
+      this.graphics !== 'Auto' ||
+      frame.stage !== 'running' ||
+      (!this.world && !this.last3D && !(this.reason === 'remembered' && this.hint))
+    )
+      return
+    const size = perf.proven
+    if (this.hint?.size.width === size.width && this.hint.size.height === size.height) return
+    // An upward probe is provisional. Store its last sustainable size and
+    // retain the original age so a remembered fallback expires even with daily use.
+    this.hint = {
+      surface: perf.layout.surface,
+      size,
+      view: this.world ? '3D' : 'Light',
+      measured: this.hint?.measured ?? Date.now(),
+    }
+    this.history.save(frame, perf.layout.seats, this.hint)
   }
   private sizeCanvas() {
     if (!this.canvas || !this.performance) return
@@ -443,6 +493,7 @@ export class Television {
         return
       }
       if (action === 'resize') this.sizeCanvas()
+      this.rememberPicture(v)
     }
     const dt = clamp(elapsed / 1000, 0.001, 0.18)
     this.prev = now

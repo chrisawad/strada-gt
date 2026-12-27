@@ -2,6 +2,7 @@ import Peer from 'peerjs'
 import { screenOptions, screenId, isScreenCode } from './pair.ts'
 import { validFrame } from './protocol.ts'
 import { Television } from './television.ts'
+import { readGraphics, type TVGraphics } from './performance.ts'
 import './tv.css'
 import './browser.css'
 
@@ -57,9 +58,22 @@ function connect() {
     link.on('error', fail)
     link.on('close', fail)
     let nextReport = 0
+    let graphics: TVGraphics = 'Auto'
     let lastStage: string | undefined
     link.on('data', (message) => {
-      if (viewer !== peer || !validFrame(message)) return
+      if (viewer !== peer) return
+      if (
+        message &&
+        typeof message === 'object' &&
+        'type' in message &&
+        message.type === 'tvGraphics' &&
+        'graphics' in message
+      ) {
+        graphics = readGraphics(message.graphics)
+        nextReport = 0
+        return
+      }
+      if (!validFrame(message)) return
       if (!panel.hidden) {
         panel.hidden = true
         input.value = ''
@@ -67,7 +81,7 @@ function connect() {
       }
       clearTimeout(timeout)
       timeout = window.setTimeout(fail, 30000)
-      screen.receive(message)
+      screen.receive(message, graphics)
       const now = performance.now()
       if (
         (now >= nextReport || message.stage !== lastStage) &&

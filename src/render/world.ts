@@ -22,15 +22,16 @@ export type Quality = 'Auto' | 'High' | 'Low'
 export async function createWorld(
   canvas: HTMLCanvasElement,
   track: Track,
-  quality: Quality | 'TV',
+  quality: Quality | 'TV' | 'TV compact',
   signal: AbortSignal,
 ) {
   const wet = track.info.weather === 'Rain'
   const art = await loadArt(track.info.id, wet)
   if (signal.aborted) throw new DOMException('Scene closed', 'AbortError')
+  const tv = quality === 'TV' || quality === 'TV compact'
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: quality !== 'Low',
+    antialias: quality !== 'Low' && quality !== 'TV compact',
     powerPreference: 'high-performance',
     alpha: false,
   })
@@ -39,20 +40,21 @@ export async function createWorld(
   const scene = new THREE.Scene()
   const compact =
     quality === 'Low' ||
+    quality === 'TV compact' ||
     (quality === 'Auto' && (window.innerWidth < 850 || navigator.hardwareConcurrency <= 4))
   const b = track.bounds
   const center = new THREE.Vector3((b.east + b.west) * 0.5, 12, (b.north + b.south) * 0.5)
-  scene.add(landscape(track, art, light, compact), fixtures(track, light))
+  scene.add(landscape(track, art, light, compact || tv, tv), fixtures(track, light))
   // Keep the baked map at 2K on TVs. The multisampled display buffer can
   // grow to 4K during the race and shares the same graphics memory.
   const shadow = bakeShadows(renderer, scene, light, center, compact || quality === 'TV')
-  const road = roadSurface(track, art, light)
-  scene.add(backdrop(light), road)
-  const rain = wet ? rainfall(track, light, compact) : null
+  const road = roadSurface(track, art, light, tv)
+  scene.add(backdrop(light, tv), road)
+  const rain = wet ? rainfall(track, light, compact, tv) : null
   if (rain) scene.add(rain.group)
-  const closeKit = carKit(true),
-    farKit = carKit(false)
-  const player = vehicle(light, closeKit)
+  const closeKit = carKit(quality !== 'TV compact'),
+    farKit = carKit(false, tv)
+  const player = vehicle(light, closeKit, tv)
   const effects = tireEffects(track, compact)
   scene.add(player.group, effects.group)
   const reflectionPass =
@@ -230,7 +232,7 @@ export async function createWorld(
     }
     for (let i = 0; i < Math.max(rivals.length, others.length); i++) {
       if (i === others.length) {
-        const model = vehicle(light, farKit)
+        const model = vehicle(light, farKit, tv)
         scene.add(model.group)
         others.push(model)
       }
@@ -296,6 +298,9 @@ export async function createWorld(
     if (width === w && height === h) return
     width = w
     height = h
+    // At 360p fine wheel and body detail is lost. Reuse the smaller
+    // mesh until the display recovers without rebuilding the scene.
+    player.useGeometry(Math.sqrt(w * h) < 600 ? farKit : closeKit)
     renderer.setSize(w, h, false)
   }
   return { draw, project, dispose, setTVSize, art, info: renderer.info }

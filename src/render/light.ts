@@ -54,7 +54,11 @@ uniform vec4 flash;
 uniform float fork;
 const vec3 stormLight=vec3(.62,.77,1.);
 uniform vec3 skyUV,sunDir,hazeColor,fillLight,sunColor;
+#ifdef TV_CIRCUIT
+const int sceneId = TV_CIRCUIT;
+#else
 uniform int sceneId;
+#endif
 uniform float clock;
 vec3 sky(vec3 ray){
   float heading=atan(ray.x,-ray.z);
@@ -136,15 +140,16 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
 }`
 
-export function backdrop(light: Lighting) {
+export function backdrop(light: Lighting, tv = false) {
   const material = new THREE.ShaderMaterial({
+    defines: tv ? { TV_CIRCUIT: light.sceneId.value } : {},
     uniforms: light,
     depthWrite: false,
-    depthTest: false,
+    depthTest: tv,
     vertexShader: `
     varying vec3 ray;
     void main() {
-      gl_Position=vec4(position.xy,.9999,1.);
+      gl_Position=vec4(position.xy,1.,1.);
       ray=vec3((position.x+projectionMatrix[2][0])/projectionMatrix[0][0],(position.y+projectionMatrix[2][1])/projectionMatrix[1][1],-1.)*mat3(viewMatrix);
     }`,
     fragmentShader:
@@ -173,7 +178,8 @@ export function backdrop(light: Lighting) {
   })
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
   mesh.frustumCulled = false
-  mesh.renderOrder = -999
+  // On TV, shade only the sky still visible behind the opaque scenery.
+  mesh.renderOrder = tv ? 999 : -999
   return mesh
 }
 

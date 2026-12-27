@@ -2,7 +2,7 @@ import Peer, { type DataConnection, type PeerOptions } from 'peerjs'
 import { createRoomCodes } from '@chrisawad/multiplayer/invite'
 import type { Frame } from './protocol.ts'
 import { readTVStats } from './stats.ts'
-import type { TVStats } from './performance.ts'
+import type { TVGraphics, TVStats } from './performance.ts'
 
 const codes = createRoomCodes(6)
 export const isScreenCode = codes.isRoomCode
@@ -27,6 +27,7 @@ export function openScreen(
   const code = codes.newRoomCode()
   const host = new Peer(screenId(code), screenOptions)
   let link: DataConnection | undefined
+  let lastGraphics: TVGraphics = 'Auto'
   let stopped = false
   const init = window.setTimeout(
     () => fail('Couldn’t reach the pairing service. Check your connection.'),
@@ -79,9 +80,15 @@ export function openScreen(
   })
   return {
     close,
-    send(frame: Frame) {
+    send(frame: Frame, graphics: TVGraphics) {
       if (!link?.open || link.dataChannel.bufferedAmount > 24000) return
       try {
+        // The ordered link carries this separately so older TV browsers
+        // can keep accepting the exact same validated race frames.
+        if (graphics !== lastGraphics) {
+          link.send({ type: 'tvGraphics', graphics })
+          lastGraphics = graphics
+        }
         link.send(frame)
       } catch {
         fail('Lost the TV connection. Pair the screen again.')

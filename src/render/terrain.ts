@@ -11,7 +11,7 @@ const smooth = (a: number, b: number, t: number) => {
   return x * x * (3 - 2 * x)
 }
 
-export function landscape(track: Track, art: Art, light: Lighting, low: boolean) {
+export function landscape(track: Track, art: Art, light: Lighting, low: boolean, tv = false) {
   const riviera = track.info.id === 'riviera',
     desert = track.info.id === 'canyon',
     wet = track.info.id === 'hakone',
@@ -140,6 +140,7 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean)
   const ground = new THREE.Mesh(
     meshData(pos, uv, index),
     new THREE.ShaderMaterial({
+      defines: tv ? { TV_CIRCUIT: light.sceneId.value } : {},
       uniforms: { ...light, rockMap: { value: art.stone }, grassMap: { value: art.grass } },
       vertexShader: worldVertex,
       fragmentShader:
@@ -169,7 +170,7 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean)
       color*=.89+.15*tex.y;
       vec3 ray=normalize(d);
       color=atmosphere(color,ray,length(d));
-      if(sceneId!=0)color=mix(color,sky(ray),smoothstep(355.,670.,length(d)));
+      if(sceneId!=0 && length(d)>355.)color=mix(color,sky(ray),smoothstep(355.,670.,length(d)));
       gl_FragColor=vec4(color,1.);
     }`,
     }),
@@ -323,12 +324,16 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean)
     brush.push({ x: p.x, y: h - 0.17, z: p.z, h: tall, type: species })
   }
   if (!desert) {
-    for (let s = 0; s < track.length; s += low ? 2.4 : 1.36) {
+    const spacing = tv ? 1.8 : low ? 2.4 : 1.36
+    // The widest camera-facing pines are almost 18 metres across.
+    // Leave room for their lower branches outside the barrier.
+    const clearance = tv && wet ? track.info.width + 10 : 12.3
+    for (let s = 0; s < track.length; s += spacing) {
       const sign = rand() < (riviera ? 0.92 : 0.68) ? 1 : -1
-      const range = 12.3 + rand() ** 1.8 * (riviera ? 38 : 68)
+      const range = clearance + rand() ** 1.8 * (riviera ? 38 : 68)
       const p = track.sample(s, range * sign),
         h = terrainAt(p.x, p.z)
-      if (distanceAt(p.x, p.z) < 11.8 || h < p.y - 23 || ridge(p.x + 172, p.z) < -0.48) continue
+      if (distanceAt(p.x, p.z) < clearance - 0.5 || h < p.y - 23 || ridge(p.x + 172, p.z) < -0.48) continue
       const species = (riviera ? 0 : 2) + (rand() < (riviera ? 0.39 : 0.22) ? 1 : 0)
       const tall = wet ? 13 + rand() * 16 : (riviera ? 6 : 9) + rand() * (riviera ? 7 : 12)
       trees.push({ x: p.x, y: h - 1.05, z: p.z, h: tall, type: species })

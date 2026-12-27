@@ -9,7 +9,7 @@ const started = createCastReceiver({
   onMessage(message) {
     // The route can annotate the outer message. Validate the race itself
     // independently and keep supporting phones with a cached old sender.
-    if (message.type === 'raceState') display.receive(message.snapshot)
+    if (message.type === 'raceState') display.receive(message.snapshot, message.graphics)
     if (message.type === 'raceView') {
       const { requestId, sessionId, sequenceNumber, ...frame } = message
       display.receive(frame)

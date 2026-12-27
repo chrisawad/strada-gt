@@ -1,10 +1,13 @@
 import * as THREE from 'three'
 import type { Track } from '../game/tracks.ts'
-import { meshData, type Art } from './art.ts'
+import { meshData, tileScenery, type Art } from './art.ts'
 import { lighting, worldVertex, type Lighting } from './light.ts'
 
-export function roadSurface(track: Track, art: Art, light: Lighting) {
+export function roadSurface(track: Track, art: Art, light: Lighting, tv = false) {
   const surface = new THREE.ShaderMaterial({
+    // A TV builds a fresh world per circuit. A constant lets the compiler
+    // remove the rain, puddle and lamp code entirely from a sunny race.
+    defines: tv ? { TV_CIRCUIT: light.sceneId.value } : {},
     uniforms: {
       ...light,
       asphalt: { value: art.road },
@@ -233,7 +236,7 @@ export function roadSurface(track: Track, art: Art, light: Lighting) {
     uv: number[] = [],
     indices: number[] = []
   const width = track.info.width
-  const segments = Math.floor(track.length / 1.85)
+  const segments = Math.floor(track.length / (tv ? 3 : 1.85))
   const offsets = [
     -width - 2.17,
     -width - 0.82,
@@ -263,5 +266,10 @@ export function roadSurface(track: Track, art: Art, light: Lighting) {
       }
     }
   }
-  return new THREE.Mesh(meshData(pos, uv, indices), surface)
+  const road = new THREE.Mesh(meshData(pos, uv, indices), surface)
+  if (!tv) return road
+  // Keep the far side of the course out of each seat's vertex workload.
+  const tiles = tileScenery(road, 210)
+  for (const tile of tiles.children) tile.renderOrder = -1
+  return tiles
 }

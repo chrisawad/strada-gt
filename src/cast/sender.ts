@@ -3,7 +3,7 @@ import { read, write } from '../game/profile.ts'
 import { namespace, type Frame, type View } from './protocol.ts'
 import { castDelivery, type CastPacket, type Delivery } from './delivery.ts'
 import type { BrowserScreen } from './pair.ts'
-import type { TVStats } from './performance.ts'
+import type { TVGraphics, TVStats } from './performance.ts'
 
 const appId = import.meta.env.VITE_CAST_APP_ID?.trim()
 const sender = appId
@@ -19,6 +19,7 @@ const sender = appId
   : undefined
 
 type Status = {
+  graphics: TVGraphics
   delivery?: Delivery
   stats?: TVStats
   native: 'idle' | 'loading' | 'ready' | 'picker' | 'connected' | 'unavailable'
@@ -27,7 +28,7 @@ type Status = {
   code: string
   paired: boolean
 }
-let state: Status = { native: 'idle', error: '', pairing: false, code: '', paired: false }
+let state: Status = { native: 'idle', error: '', pairing: false, code: '', paired: false, graphics: 'Auto' }
 const subscribers = new Set<() => void>()
 let paired: BrowserScreen | undefined
 let latest: View | undefined
@@ -50,8 +51,8 @@ function transmit() {
   if (!latest || !(sender?.isConnected() || state.paired)) return
   lastSent = performance.now()
   const frame: Frame = { ...latest, type: 'raceView', revision: ++revision }
-  if (sender?.isConnected()) feed?.send(frame)
-  else paired?.send(frame)
+  if (sender?.isConnected()) feed?.send(frame, state.graphics)
+  else paired?.send(frame, state.graphics)
 }
 function changed() {
   clearInterval(keepAlive)
@@ -65,7 +66,11 @@ function changed() {
 sender?.subscribe(() => {
   write('cast', sender.sessionId() || null, true)
   feed?.attach()
-  update({ native: sender.isConnected() ? 'connected' : 'ready', error: '' })
+  update({
+    native: sender.isConnected() ? 'connected' : 'ready',
+    error: '',
+    ...(!sender.isConnected() && !state.paired ? ({ graphics: 'Auto', stats: undefined } as const) : {}),
+  })
   changed()
 })
 
@@ -80,6 +85,11 @@ export const television = {
   },
   show(view: View) {
     latest = view
+    transmit()
+  },
+  setGraphics(graphics: TVGraphics) {
+    if (graphics === state.graphics) return
+    update({ graphics })
     transmit()
   },
   sync() {
@@ -122,7 +132,7 @@ export const television = {
     if (sender?.isConnected()) sender.stop()
     paired?.close()
     paired = undefined
-    update({ paired: false, pairing: false, code: '', error: '', stats: undefined })
+    update({ paired: false, pairing: false, code: '', error: '', stats: undefined, graphics: 'Auto' })
     changed()
   },
   async pair() {

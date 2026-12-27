@@ -9,7 +9,7 @@ import type { Storm } from '../game/storm.ts'
 
 // Both the shower and the spray use a single batch each. Random initial
 // positions live on the GPU, so there is no per-drop work during a frame.
-export function rainfall(track: Track, light: Lighting, compact: boolean) {
+export function rainfall(track: Track, light: Lighting, compact: boolean, tv = false) {
   const group = new THREE.Group()
   const rng = random(5918)
   const span = lampSpan(track)
@@ -33,8 +33,9 @@ export function rainfall(track: Track, light: Lighting, compact: boolean) {
     velocity: { value: velocity },
     surface: { value: surface },
   }
+  const dropCount = compact ? 2300 : tv ? 3600 : 6600
   const drops = new THREE.Mesh(
-    geometry(compact ? 2300 : 6600),
+    geometry(dropCount),
     new THREE.ShaderMaterial({
       uniforms,
       transparent: true,
@@ -72,7 +73,9 @@ export function rainfall(track: Track, light: Lighting, compact: boolean) {
       }`,
     }),
   )
-  const perCar = compact ? 50 : 104
+  // On a TV, fewer overlapping layers of slightly denser spray keep the
+  // tyre wake visible while saving transparent overdraw close to the camera.
+  const perCar = compact ? 50 : tv ? 64 : 104
   const spray = new THREE.Mesh(
     geometry(perCar * 6),
     new THREE.ShaderMaterial({
@@ -99,7 +102,7 @@ export function rainfall(track: Track, light: Lighting, compact: boolean) {
         eye.xy+=position.xy*vec2(1.23,.8)*size;
         st=uv*2.-1.;
         mist=mix(vec3(.72,.81,.87),vec3(.98,.55,.49),(.24+.4*data.z)*(1.-smoothstep(2.,4.4,back)));
-        alpha=power*(.137+.106*seed.y)*(1.-smoothstep(.12,.94,age))*smoothstep(.45,2.05,-eye.z);
+        alpha=power*(${tv ? '.194' : '.137'}+.106*seed.y)*(1.-smoothstep(.12,.94,age))*smoothstep(.45,2.05,-eye.z);
         gl_Position=projectionMatrix*eye;
       }`,
       fragmentShader: /* glsl */ `
@@ -128,7 +131,7 @@ export function rainfall(track: Track, light: Lighting, compact: boolean) {
     const dx = f.bank * Math.cos(f.heading) + f.slope * Math.sin(f.heading)
     const dz = f.bank * Math.sin(f.heading) - f.slope * Math.cos(f.heading)
     surface.set(f.y + dx * (camera.position.x - f.x) + dz * (camera.position.z - f.z), dx, dz)
-    drops.geometry.instanceCount = (compact ? 2300 : 6600) / (split ? 2 : 1)
+    drops.geometry.instanceCount = dropCount / (split ? 2 : 1)
     spray.geometry.instanceCount = perCar * light.shadowCount.value
     drops.visible = !reduced
     spray.visible = !reduced && light.shadowCount.value > 0

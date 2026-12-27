@@ -141,6 +141,8 @@ test('the game sends only display frames to Cast, resumes its own session and st
   }
   await click('Choose TV')
   await expect(page.getByText(/Your TV is ready/)).toBeVisible()
+  const modes = page.getByRole('group', { name: 'TV graphics' })
+  await expect(modes.getByRole('button', { name: 'Auto' })).toHaveAttribute('aria-pressed', 'true')
   expect(dropped).toBe(true)
   expect(lostConfirmation).toBeDefined()
   expect(frames.filter((v) => v.revision === lostConfirmation).length).toBeGreaterThan(1)
@@ -169,6 +171,28 @@ test('the game sends only display frames to Cast, resumes its own session and st
   if (process.env.SAVE_CAST) {
     await page.screenshot({ path: 'screenshots/cast-phone.jpg', quality: 94 })
   }
+  // The Cast menu is available while simulation time is stopped. Changing
+  // graphics must reach the display without waiting for a new race tick.
+  await page.evaluate(async () => {
+    if (document.fullscreenElement) await document.exitFullscreen()
+  })
+  await page.setViewportSize({ width: 568, height: 320 })
+  const dialog = page.getByRole('dialog', { name: 'Casting to TV' })
+  expect(
+    await dialog.evaluate((d) => d.scrollHeight <= d.clientHeight && d.scrollWidth <= d.clientWidth),
+  ).toBe(true)
+  for (const [label, view] of [
+    ['Light', 'light'],
+    ['3D', '3d'],
+  ] as const) {
+    await click(label)
+    await expect(modes.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true')
+    await expect(display.locator('#screen')).toHaveAttribute('data-view', view)
+    await expect(display.locator('.cue')).toHaveText('Paused')
+    await expect(page.locator('.tv-rates')).toContainText(`TV · ${label} · Resume to measure fps`)
+  }
+  await click('Auto')
+  await expect(modes.getByRole('button', { name: 'Auto' })).toHaveAttribute('aria-pressed', 'true')
   await click('Stop casting')
   await expect(display.locator('h1')).toContainText('Waiting')
   expect(errors).toEqual([])
@@ -337,23 +361,22 @@ for (const light of [false, true]) {
   )
 }
 
-test('a 30 Hz Light receiver uses the graphics surface, recovers after load and explains the fallback', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 720 })
+async function timedReceiver(page: Page, disable3D: boolean) {
   await page.route('https://www.gstatic.com/cast/sdk/libs/caf_receiver/**', (r) =>
     r.fulfill({ contentType: 'application/javascript', body: sdk }),
   )
-  await page.addInitScript(() => {
-    const get = HTMLCanvasElement.prototype.getContext
-    HTMLCanvasElement.prototype.getContext = function (
-      this: HTMLCanvasElement,
-      name: string,
-      ...args: unknown[]
-    ) {
-      return name === 'webgl2' ? null : Reflect.apply(get, this, [name, ...args])
-    } as typeof get
-    Object.defineProperty(window, 'devicePixelRatio', { value: 1.5, configurable: true })
+  await page.addInitScript((disable3D) => {
+    if (disable3D) {
+      const get = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        name: string,
+        ...args: unknown[]
+      ) {
+        return name === 'webgl2' ? null : Reflect.apply(get, this, [name, ...args])
+      } as typeof get
+      Object.defineProperty(window, 'devicePixelRatio', { value: 1.5, configurable: true })
+    }
     // Drive whole requestAnimationFrame intervals without depending on the
     // host GPU's speed. All drawing and status messages use the actual bundle.
     let id = 0
@@ -369,18 +392,19 @@ test('a 30 Hz Light receiver uses the graphics surface, recovers after load and 
     window.cancelAnimationFrame = (key) => {
       queue.delete(key)
     }
-    ;(window as any).framesAt = (rate: number, count: number, race: Frame) => {
+    ;(window as any).framesAt = (rate: number, count: number, race: Frame, graphics?: string) => {
       for (let i = 0; i < count; i++) {
         now += 1000 / rate
         while (now + 0.001 >= sent + 50) {
           sent += 50
           const elapsed = (sent - 500) / 1000
-          ;(window as any).feed({
+          const snapshot = {
             ...race,
             revision: race.revision + ++sequence,
             time: race.time + elapsed,
             cars: race.cars.map((car) => ({ ...car, s: car.s + car.speed * elapsed })),
-          })
+          }
+          ;(window as any).feed(graphics ? { type: 'raceState', snapshot, graphics } : snapshot)
         }
         const frames = Array.from(queue.values())
         queue.clear()
@@ -389,9 +413,69 @@ test('a 30 Hz Light receiver uses the graphics surface, recovers after load and 
       ;(window as any).feed({ type: 'getDisplayStatus', requestId: 10 })
       return (window as any).answers.pop().display
     }
-  })
+  }, disable3D)
   await page.goto('./receiver.html')
   await send(page, { type: 'hello' })
+}
+
+test('Auto learns only a sustained slowdown on this track and 3D can override it', async ({ page }) => {
+  await page.setViewportSize({ width: 1918, height: 1078 })
+  await timedReceiver(page, false)
+  const solo: Frame = { ...frame(6, 1), mode: 'Race' }
+  let race = solo
+  let graphics = 'Auto'
+  async function load(revision: number, view: string) {
+    race = { ...race, revision }
+    await send(page, { type: 'raceState', snapshot: race, graphics })
+    await page.waitForFunction(
+      (view) => document.querySelector<HTMLElement>('#screen')?.dataset.view === view,
+      view,
+      { polling: 50 },
+    )
+  }
+  const tick = (rate: number, count: number) =>
+    page.evaluate(
+      ({ rate, count, race, graphics }) => (window as any).framesAt(rate, count, race, graphics),
+      { rate, count, race, graphics },
+    )
+  await load(1, '3d')
+  await tick(12, 14)
+  expect(await page.locator('#screen').getAttribute('data-view')).toBe('light')
+  const fallback = await tick(30, 96)
+  expect(fallback).toMatchObject({
+    view: 'Light',
+    fps: 30,
+    updates: 20,
+    picture: { reason: 'slow', last3D: { fps: 12, height: 360 } },
+  })
+  await page.reload()
+  await send(page, { type: 'hello' })
+  await load(1000, 'light')
+  expect(await tick(30, 35)).toMatchObject({
+    view: 'Light',
+    picture: { reason: 'remembered', width: 1281, height: 720 },
+  })
+  graphics = '3D'
+  await load(2000, '3d')
+  const forced = await tick(12, 40)
+  expect(forced).toMatchObject({ view: '3D', fps: 12, updates: 20, picture: { height: 360 } })
+  await send(page, { type: 'raceState', snapshot: solo, graphics: 'Light' })
+  expect(await page.locator('#screen').getAttribute('data-view')).toBe('3d')
+  await page
+    .locator('canvas.track')
+    .evaluate((el) => el.dispatchEvent(new Event('webglcontextlost', { cancelable: true })))
+  expect(await tick(30, 36)).toMatchObject({ view: 'Light', picture: { reason: 'lost' } })
+  race = { ...solo, track: 'hakone' }
+  graphics = 'Auto'
+  await load(3000, '3d')
+  expect(await tick(30, 34)).toMatchObject({ view: '3D', picture: { width: 1281, height: 720 } })
+})
+
+test('a 30 Hz Light receiver uses the graphics surface, recovers after load and explains the fallback', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await timedReceiver(page, true)
   const solo: Frame = { ...frame(6, 1), mode: 'Race' }
   let race = solo
   await send(page, { type: 'raceState', snapshot: solo })

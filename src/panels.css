@@ -18,6 +18,17 @@
   font-weight: 650;
   color: var(--yellow);
 }
+.tv-graphics {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-items: center;
+  gap: 16px;
+  font-size: 14px;
+  font-weight: 630;
+}
+.tv-graphics .segments button {
+  min-height: 40px;
+}
 .tv-picture dl,
 .tv-actions {
   display: grid;
@@ -35,7 +46,7 @@
 }
 .tv-picture dd {
   margin: 2px 0 0;
-  font: 730 clamp(15px, 4.85vw, 21px)/1.2 var(--numbers);
+  font: 730 clamp(15px, 4.85vw, 21px) / 1.2 var(--numbers);
   white-space: nowrap;
 }
 .tv-actions.stack {
@@ -43,6 +54,10 @@
   gap: inherit;
 }
 @media (max-width: 419px) {
+  .tv-graphics {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
   .tv-actions {
     grid-template-columns: 1fr;
   }
@@ -58,9 +73,12 @@
     margin-block: 6px;
     padding-block: 6px;
   }
-  .panel-body:has(.tv-picture) {
-    gap: 9px;
-    padding-block: 10px;
+  .panel-body:has(.tv-graphics) {
+    gap: 8px;
+    padding-block: 9px;
+  }
+  .tv-graphics .segments button {
+    min-height: 36px;
   }
 }
 @media (max-height: 340px) and (orientation: landscape) {
@@ -71,9 +89,16 @@
     padding-block: 4px;
     margin-block: 5px;
   }
-  .panel-body:has(.tv-picture) {
-    gap: 6px;
-    padding-block: 7px;
+  .panel-body:has(.tv-graphics) {
+    gap: 5px;
+    padding-block: 6px;
+  }
+  .tv-graphics .segments button {
+    min-height: 32px;
+  }
+  .panel-body:has(.tv-graphics) .tv-actions button {
+    min-block-size: 42px;
+    padding-block: 8px;
   }
 }
 .room-menu,

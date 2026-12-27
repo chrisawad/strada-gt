@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Cast, ExternalLink, Monitor, RefreshCw, Unplug } from 'lucide-react'
 import { drawInviteQR } from '@chrisawad/multiplayer/invite'
 import { television } from '../cast/sender.ts'
-import type { TVStats } from '../cast/performance.ts'
+import { tvGraphics, type TVGraphics, type TVStats } from '../cast/performance.ts'
 import { gameURL } from '../platform.ts'
 import { Modal } from './Dialogs.tsx'
 
@@ -41,14 +41,29 @@ const lightReason = {
   failed: 'The TV couldn’t start 3D graphics.',
   lost: 'The TV lost its 3D graphics connection.',
   slow: 'The TV switched to Light to keep the race smooth.',
+  remembered: 'Auto used the last smooth setting for this track.',
 }
 
-function Picture({ stats }: { stats: TVStats }) {
+const graphicsHelp = {
+  Auto: 'Auto balances detail and frame rate.',
+  '3D': '3D stays on even if the frame rate drops.',
+  Light: 'Light uses simpler graphics for a smoother race.',
+}
+
+function Picture({ stats, graphics }: { stats: TVStats; graphics: TVGraphics }) {
   const { picture } = stats
+  function detail() {
+    if (picture?.last3D)
+      return `Auto chose Light after 3D ran at ${picture.last3D.fps} fps (${picture.last3D.height}p).`
+    if (picture?.reason) return lightReason[picture.reason]
+    if (graphics === 'Auto' && stats.view === '3D') return 'WebGL 2 · Automatic quality'
+    return graphicsHelp[graphics]
+  }
   return (
     <section className="tv-picture" aria-label="TV picture">
       <p className="tv-rates">
-        TV · {stats.view} · {stats.fps} fps · {stats.updates} updates/s
+        TV · {stats.view} ·{' '}
+        {stats.measuring ? 'Resume to measure fps' : `${stats.fps} fps · ${stats.updates} updates/s`}
       </p>
       {picture && (
         <>
@@ -66,13 +81,7 @@ function Picture({ stats }: { stats: TVStats }) {
               </dd>
             </div>
           </dl>
-          <p className="hint">
-            {picture.reason
-              ? lightReason[picture.reason]
-              : stats.view === '3D'
-                ? 'WebGL 2 · Automatic quality'
-                : 'Automatic quality'}
-          </p>
+          <p className="hint">{detail()}</p>
         </>
       )}
     </section>
@@ -81,11 +90,12 @@ function Picture({ stats }: { stats: TVStats }) {
 
 export function CastButton({ compact = false }: { compact?: boolean }) {
   const [open, show] = useState(false)
-  const { native, delivery, stats, error, pairing, paired, code } = useSyncExternalStore(
+  const { native, delivery, graphics, stats, error, pairing, paired, code } = useSyncExternalStore(
     television.subscribe,
     television.status,
   )
   const connected = native === 'connected' || paired
+  const ready = paired || delivery === 'received'
   const icon = <Cast aria-hidden="true" />
   const close = () => {
     if (pairing) television.stop()
@@ -112,10 +122,10 @@ export function CastButton({ compact = false }: { compact?: boolean }) {
           {connected ? (
             <>
               {stats ? (
-                <Picture stats={stats} />
+                <Picture stats={stats} graphics={graphics} />
               ) : (
                 <p role="status">
-                  {paired || delivery === 'received'
+                  {ready
                     ? 'Your TV is ready. Start or resume a race on this device. One player fills the TV.'
                     : delivery === 'waiting'
                       ? 'The TV connected but hasn’t confirmed the picture. Try syncing again.'
@@ -124,12 +134,31 @@ export function CastButton({ compact = false }: { compact?: boolean }) {
                         : 'Checking the picture on your TV…'}
                 </p>
               )}
-              <p className="hint">
-                {stats
-                  ? 'Controls and sound stay on your device.'
-                  : 'Controls and sound stay here. Multiplayer splits the TV between drivers.'}
-              </p>
-              <div className={stats ? 'tv-actions' : 'tv-actions stack'}>
+              {ready && (
+                <div className="tv-graphics" role="group" aria-label="TV graphics">
+                  <span>TV graphics</span>
+                  <div className="segments">
+                    {tvGraphics.map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={mode === graphics}
+                        onClick={() => television.setGraphics(mode)}
+                      >
+                        {mode}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {!stats && (
+                <p className="hint">
+                  {graphics !== 'Auto'
+                    ? graphicsHelp[graphics]
+                    : 'Controls and sound stay here. Multiplayer splits the TV between drivers.'}
+                </p>
+              )}
+              <div className={ready ? 'tv-actions' : 'tv-actions stack'}>
                 <button className="primary" onClick={close}>
                   Continue
                 </button>

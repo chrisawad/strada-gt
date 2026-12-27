@@ -121,7 +121,7 @@ void main(){
   gl_FragColor=vec4(atmosphere(color,ray,length(d)),1.);
 }`
 
-export function carKit(detail: boolean) {
+export function carKit(detail: boolean, distant = false) {
   const badge = canvasMap(256, 64, (ctx) => {
     ctx.fillStyle = '#101214'
     ctx.fillRect(0, 0, 256, 64)
@@ -143,28 +143,31 @@ export function carKit(detail: boolean) {
     ctx.fillStyle = g
     ctx.fillRect(0, 0, 64, 64)
   })
-  return { body: bodyGeometry(detail), wheel: wheelGeometry(detail), badge, glow }
+  return { body: bodyGeometry(detail, distant), wheel: wheelGeometry(detail, distant), badge, glow }
 }
 
-export function vehicle(light: Lighting, kit: ReturnType<typeof carKit>) {
+export function vehicle(light: Lighting, kit: ReturnType<typeof carKit>, tv = false) {
   const group = new THREE.Group(),
     suspension = new THREE.Group()
   const paint = { value: numeral(0x0561ff) },
     brake = { value: 0 },
     fade = { value: 1 }
   const material = new THREE.ShaderMaterial({
+    defines: tv ? { TV_CIRCUIT: light.sceneId.value } : {},
     uniforms: { ...light, lacquer: paint, brake, fade, badge: { value: kit.badge } },
     vertexShader: bodyVertex,
     fragmentShader: bodySurface,
     side: THREE.DoubleSide,
   })
   const model = new THREE.Mesh(kit.body, material)
+  if (tv) model.renderOrder = -2
   group.add(suspension)
   suspension.add(model)
   const wheels: THREE.Mesh[] = []
   for (const side of [-1, 1])
     for (const z of [-1.355, 1.365]) {
       const w = new THREE.Mesh(kit.wheel, material)
+      if (tv) w.renderOrder = -2
       w.position.set(side * (z > 0 ? 0.907 : 0.856), 0.354, z)
       w.scale.x = side
       group.add(w)
@@ -231,5 +234,9 @@ export function vehicle(light: Lighting, kit: ReturnType<typeof carKit>) {
       w.rotation.x = -c.s / 0.35
     }
   }
-  return { group, set }
+  function useGeometry(source: ReturnType<typeof carKit>) {
+    model.geometry = source.body
+    for (const wheel of wheels) wheel.geometry = source.wheel
+  }
+  return { group, set, useGeometry }
 }
