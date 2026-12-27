@@ -42,6 +42,7 @@ const lightReason = {
   lost: 'The TV lost its 3D graphics connection.',
   slow: 'The TV switched to Light to keep the race smooth.',
   remembered: 'Auto used the last smooth setting for this track.',
+  software: 'Auto chose Light because 3D runs on the CPU.',
 }
 
 const graphicsHelp = {

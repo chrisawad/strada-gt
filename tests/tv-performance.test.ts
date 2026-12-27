@@ -58,6 +58,15 @@ test('30 Hz is healthy for WebGL and Light, independent of 20 race updates per s
     assert.equal(tv.stats?.updates, 20)
   }
 })
+test('forced software 3D starts small even after a fast GPU, and still probes higher sizes', () => {
+  const { tv, run } = trial({ surface: full, start: full, software: true, keep3D: true })
+  assert.deepEqual(tv.size, { width: 640, height: 360 })
+  assert.deepEqual(run(12, 3), [])
+  assert.equal(tv.stats?.view, '3D')
+  // Finish the partial slow sample, then sustain four three-second steps.
+  assert.deepEqual(run(30, 13), ['resize', 'resize', 'resize', 'resize'])
+  assert.deepEqual(tv.size, full)
+})
 test('a stable high-density display probes up to 4K, with effects only after native resolution', () => {
   const { tv, run } = trial({ surface: uhd, reflections: true })
   assert.deepEqual(tv.size, hd)

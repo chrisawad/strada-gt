@@ -62,7 +62,7 @@ For a solo race, tap **Continue** and then **Start race** on the phone. The TV s
 
 Open **Manage Cast** to change **TV graphics** before a race or while paused. The selection applies to the connected display and leaves each phone’s graphics unchanged. New connections start in **Auto**.
 
-- **Auto** tries 3D and adjusts the resolution to maintain smooth motion. If the TV struggles even at the smallest size, it switches to Light. The display can remember a smooth starting mode and resolution for the same track, race type, screen size and driver count for up to a day. It keeps testing sharper resolutions during play.
+- **Auto** tries 3D and adjusts the resolution to maintain smooth motion. If the TV struggles even at the smallest size, it switches to Light. If the browser explicitly reports a software renderer, Auto starts in Light to avoid a long wait for 3D. The renderer name stays on the TV. The display can remember a smooth starting mode and resolution for the same track, race type, screen size and driver count for up to a day. It keeps testing sharper resolutions during play.
 - **3D** keeps the real 3D cars and scenery even if the frame rate drops. Resolution still adapts. If the TV can’t start WebGL 2 or loses the graphics context, the game uses Light so you can keep racing.
 - **Light** skips 3D startup and uses a projected road with images of the game’s cars. This is useful for a TV that struggles with 3D or several split-screen cameras.
 

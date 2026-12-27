@@ -190,9 +190,9 @@ export function bakeShadows(
   scene: THREE.Scene,
   light: Lighting,
   center: THREE.Vector3,
-  small: boolean,
+  resolution: number,
 ) {
-  const width = Math.min(renderer.capabilities.maxTextureSize, small ? 2048 : 4096)
+  const width = Math.min(renderer.capabilities.maxTextureSize, resolution)
   const shallow = light.sceneId.value === 0
   const height = shallow ? width / 2 : width
   const shadow = new THREE.WebGLRenderTarget(width, height, {

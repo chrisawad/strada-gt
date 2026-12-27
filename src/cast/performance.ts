@@ -3,7 +3,7 @@ export const tvGraphics = ['Auto', '3D', 'Light'] as const
 export type TVGraphics = (typeof tvGraphics)[number]
 export const readGraphics = (value: unknown): TVGraphics =>
   value === '3D' || value === 'Light' ? value : 'Auto'
-export type LightReason = 'unavailable' | 'failed' | 'lost' | 'slow' | 'remembered'
+export type LightReason = 'unavailable' | 'failed' | 'lost' | 'slow' | 'remembered' | 'software'
 export type TVPicture = TVSize & {
   surfaceWidth: number
   surfaceHeight: number
@@ -52,6 +52,7 @@ export type TVLayout = {
   webgl: boolean
   reflections: boolean
   keep3D?: boolean
+  software?: boolean
   start?: TVSize
 }
 
@@ -95,7 +96,8 @@ export class TVPerformance {
     this.layout = layout
     this.levels = resolutions(layout.surface, layout.limit).map(level)
     this.position = Math.min(this.levels.length - 1, layout.seats === 1 ? 2 : 1)
-    if (layout.start) this.restore(layout.start)
+    if (layout.software) this.position = 0
+    else if (layout.start) this.restore(layout.start)
     // A second scene render for wet roads is the last optional upgrade.
     if (layout.webgl && layout.seats === 1 && layout.reflections)
       this.levels.push({ ...level(this.levels[this.levels.length - 1].size), reflections: true })

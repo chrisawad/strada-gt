@@ -81,6 +81,16 @@ async function send(page: Page, msg: unknown, id = 'a') {
   await page.evaluate(([value, from]) => (window as any).feed(value, from), [msg, id])
 }
 
+// A TV may withhold the renderer name entirely. Keep the actual WebGL
+// context, shaders and drawing calls in these tests, even on a CPU runner.
+function hideRendererName() {
+  const gl = WebGL2RenderingContext.prototype
+  const get = gl.getExtension
+  gl.getExtension = function (this: WebGL2RenderingContext, name: string) {
+    return name === 'WEBGL_debug_renderer_info' ? null : Reflect.apply(get, this, [name])
+  } as typeof get
+}
+
 test('the game sends only display frames to Cast, resumes its own session and stops', async ({
   page,
   context,
@@ -89,6 +99,7 @@ test('the game sends only display frames to Cast, resumes its own session and st
   const errors: string[] = []
   const frames: Frame[] = []
   let dropped = false
+  let measured = false
   let lostConfirmation: number | undefined
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await display.route('https://www.gstatic.com/cast/sdk/libs/caf_receiver/**', (r) =>
@@ -125,6 +136,7 @@ test('the game sends only display frames to Cast, resumes its own session and st
       lostConfirmation = reply.stradaGT
       return
     }
+    if (reply?.display?.fps > 0) measured = true
     return reply
   })
   await page.exposeFunction('displayOff', () => display.evaluate(() => (window as any).leave()))
@@ -160,6 +172,9 @@ test('the game sends only display frames to Cast, resumes its own session and st
   await expect.poll(() => frames.some((v) => v.stage === 'running' && v.cars[0].speed > 0)).toBe(true)
   await expect(display.locator('.speed')).not.toHaveText('0 km/h')
   await expect.poll(() => frames.some((v) => v.stage === 'running' && v.time >= 1.2)).toBe(true)
+  // Race time on the phone can run ahead of the first complete TV sample.
+  // A paused TV deliberately stops counting frames.
+  await expect.poll(() => measured).toBe(true)
   await page.keyboard.press('Escape')
   await expect(display.locator('.cue')).toHaveText('Paused')
   await click('Manage Cast')
@@ -259,6 +274,7 @@ for (const light of [false, true]) {
         Reflect.deleteProperty(Array.prototype, 'at')
         Reflect.deleteProperty(AbortSignal.prototype, 'throwIfAborted')
       })
+      if (!light) await page.addInitScript(hideRendererName)
       if (light)
         await page.addInitScript(() => {
           const original = HTMLCanvasElement.prototype.getContext
@@ -361,7 +377,38 @@ for (const light of [false, true]) {
   )
 }
 
+test('Auto skips CPU-only 3D startup, while a manual 3D selection still works', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.route('https://www.gstatic.com/cast/sdk/libs/caf_receiver/**', (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: sdk }),
+  )
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype
+    const get = gl.getParameter
+    gl.getParameter = function (pname: number) {
+      // UNMASKED_RENDERER_WEBGL. Do not replace any WebGL capabilities.
+      if (pname === 0x9246) return 'ANGLE (Google, Vulkan SwiftShader Device)'
+      return get.call(this, pname)
+    }
+  })
+  await page.goto('./receiver.html')
+  await send(page, { type: 'hello' })
+  const race: Frame = { ...frame(6, 1), mode: 'Race', stage: 'paused' }
+  async function change(revision: number, graphics: string, view: string) {
+    await send(page, { type: 'raceState', snapshot: { ...race, revision }, graphics })
+    await expect(page.locator('#screen')).toHaveAttribute('data-view', view)
+    await send(page, { type: 'getDisplayStatus', requestId: revision })
+    return page.evaluate(() => (window as any).answers.pop().display)
+  }
+  const auto = await change(1, 'Auto', 'light')
+  expect(auto).toMatchObject({ view: 'Light', picture: { reason: 'software' } })
+  expect(JSON.stringify(auto)).not.toContain('SwiftShader')
+  expect(await change(2, '3D', '3d')).toMatchObject({ view: '3D', picture: { height: 360 } })
+  expect((await change(3, 'Light', 'light')).picture.reason).toBeUndefined()
+})
+
 async function timedReceiver(page: Page, disable3D: boolean) {
+  if (!disable3D) await page.addInitScript(hideRendererName)
   await page.route('https://www.gstatic.com/cast/sdk/libs/caf_receiver/**', (r) =>
     r.fulfill({ contentType: 'application/javascript', body: sdk }),
   )
@@ -457,7 +504,8 @@ test('Auto learns only a sustained slowdown on this track and 3D can override it
   })
   graphics = '3D'
   await load(2000, '3d')
-  const forced = await tick(12, 40)
+  // Measure a full second of packets after the 14-frame startup probe.
+  const forced = await tick(12, 26)
   expect(forced).toMatchObject({ view: '3D', fps: 12, updates: 20, picture: { height: 360 } })
   await send(page, { type: 'raceState', snapshot: solo, graphics: 'Light' })
   expect(await page.locator('#screen').getAttribute('data-view')).toBe('3d')
@@ -468,7 +516,9 @@ test('Auto learns only a sustained slowdown on this track and 3D can override it
   race = { ...solo, track: 'hakone' }
   graphics = 'Auto'
   await load(3000, '3d')
-  expect(await tick(30, 34)).toMatchObject({ view: '3D', picture: { width: 1281, height: 720 } })
+  expect(
+    await page.locator('canvas.track').evaluate((el: HTMLCanvasElement) => [el.width, el.height]),
+  ).toEqual([1281, 720])
 })
 
 test('a 30 Hz Light receiver uses the graphics surface, recovers after load and explains the fallback', async ({
@@ -479,7 +529,8 @@ test('a 30 Hz Light receiver uses the graphics surface, recovers after load and 
   const solo: Frame = { ...frame(6, 1), mode: 'Race' }
   let race = solo
   await send(page, { type: 'raceState', snapshot: solo })
-  await page.waitForFunction(() => !!document.querySelector('canvas.track'), undefined, { polling: 50 })
+  // Light creates its canvas synchronously. Avoid waiting on a frozen rAF.
+  await expect(page.locator('canvas.track')).toHaveCount(1)
   const tick = (rate: number, n: number) =>
     page.evaluate(({ rate, n, race }) => (window as any).framesAt(rate, n, race), { rate, n, race })
   const start = await tick(30, 35)

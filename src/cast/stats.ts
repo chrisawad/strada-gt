@@ -6,7 +6,8 @@ function reason(value: unknown): LightReason | undefined {
     value === 'failed' ||
     value === 'lost' ||
     value === 'slow' ||
-    value === 'remembered'
+    value === 'remembered' ||
+    value === 'software'
   )
     return value
 }

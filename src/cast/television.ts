@@ -70,6 +70,23 @@ function gpuLimit(gl: WebGL2RenderingContext): TVSize {
   const max = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE))
   return { width: Math.min(max, viewport[0]), height: Math.min(max, viewport[1]) }
 }
+// Some browsers expose WebGL 2 even when every triangle runs on the CPU.
+// Only use an explicit software indication locally. A masked or unknown
+// renderer gets the ordinary frame test. Never store or send a GPU name.
+function softwareRenderer(gl: WebGL2RenderingContext) {
+  try {
+    const info = gl.getExtension('WEBGL_debug_renderer_info')
+    const name = info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)
+    return (
+      typeof name === 'string' &&
+      /\b(swiftshader|llvmpipe|softpipe|lavapipe|software rasterizer|microsoft basic render driver)\b/i.test(
+        name,
+      )
+    )
+  } catch {
+    return false
+  }
+}
 function openGL(canvas: HTMLCanvasElement, antialias: boolean) {
   const options = { alpha: false, powerPreference: 'high-performance' } as const
   if (antialias) {
@@ -101,6 +118,7 @@ export class Television {
   private hint?: TVStart
   private last3D?: { fps: number; height: number }
   private gl?: WebGL2RenderingContext
+  private software = false
   private limit?: TVSize
   private reason?: LightReason
   private reflections = false
@@ -161,6 +179,7 @@ export class Television {
     this.prev = this.hud = this.sceneTime = 0
     this.performance = undefined
     this.last3D = this.hint = undefined
+    this.software = false
     this.gl = this.limit = this.reason = undefined
     this.reflections = false
     cancelAnimationFrame(this.schedule)
@@ -180,6 +199,10 @@ export class Television {
     this.root.style.backgroundImage = cover('riviera')
     this.root.append(logo(), tag('h1', '', message))
   }
+  private watchConnection() {
+    clearTimeout(this.timeout)
+    this.timeout = window.setTimeout(() => this.clear('Waiting for your phone to reconnect…'), 15000)
+  }
   receive = (incoming: unknown, graphics?: unknown) => {
     if (!validFrame(incoming) || (this.latest && incoming.revision <= this.latest.revision)) return
     this.graphics = readGraphics(graphics)
@@ -192,8 +215,7 @@ export class Television {
     const changed =
       this.current.length !== v.cars.length || this.current.some((c, i) => c.paint !== v.cars[i].paint)
     this.current = v.cars.map(toCar)
-    clearTimeout(this.timeout)
-    this.timeout = window.setTimeout(() => this.clear('Waiting for your phone to reconnect…'), 15000)
+    this.watchConnection()
     if (menuStage(v)) {
       const key = JSON.stringify([v.track, v.mode, v.laps, v.stage, v.cars])
       if (key === this.key) return
@@ -290,7 +312,11 @@ export class Television {
     try {
       if (remembered) this.reason = 'remembered'
       else if (this.graphics !== 'Light') gl = openGL(canvas, detailed)
-      if (gl) {
+      const software = gl && softwareRenderer(gl)
+      if (gl && software && this.graphics === 'Auto') {
+        this.reason = 'software'
+        gl.getExtension('WEBGL_lose_context')?.loseContext()
+      } else if (gl) {
         canvas.addEventListener('webglcontextlost', (e) => {
           if (abort.signal.aborted) return
           e.preventDefault()
@@ -298,7 +324,8 @@ export class Television {
           this.fallback('lost')
         })
         const limit = gpuLimit(gl)
-        const world = await createWorld(canvas, track, detailed ? 'TV' : 'TV compact', abort.signal)
+        const quality = software ? 'TV software' : detailed ? 'TV' : 'TV compact'
+        const world = await createWorld(canvas, track, quality, abort.signal)
         if (abort.signal.aborted || lost || gl.isContextLost()) {
           world.dispose()
           if (abort.signal.aborted) return
@@ -306,9 +333,10 @@ export class Television {
         } else {
           this.limit = limit
           this.gl = gl
+          this.software = !!software
           this.world = world
           this.canvas = canvas
-          this.reflections = detailed && (track.info.weather === 'Rain' || track.info.id === 'harbor')
+          this.reflections = quality === 'TV' && (track.info.weather === 'Rain' || track.info.id === 'harbor')
         }
       } else if (!remembered && this.graphics !== 'Light') this.reason = 'unavailable'
     } catch {
@@ -316,7 +344,8 @@ export class Television {
       this.reason = lost || gl?.isContextLost() ? 'lost' : 'failed'
     }
     if (!this.world) {
-      if (this.reason === 'lost' || this.reason === 'failed') this.compactNext = v.track
+      if (this.reason === 'lost' || this.reason === 'failed' || this.reason === 'software')
+        this.compactNext = v.track
       this.canvas = tag('canvas', 'track')
       this.flat = liteView(this.canvas, track)
     } else if (this.graphics === 'Auto') {
@@ -347,6 +376,9 @@ export class Television {
     this.root.textContent = ''
     this.root.append(this.canvas!)
     this.layout()
+    // Compiling a scene can block incoming messages on slow receivers.
+    // Give the queued phone updates time to arrive after the first layout.
+    this.watchConnection()
     this.schedule = requestAnimationFrame(this.draw)
   }
   // All seats use the interpolated display clock, including the first
@@ -366,6 +398,7 @@ export class Television {
     const art = this.world.art
     this.world.dispose()
     this.world = this.gl = this.limit = undefined
+    this.software = false
     this.reflections = false
     // Preserve the clock, camera assignments and HUD. If prewarming failed,
     // retry after freeing the GPU using the images already loaded by Three.
@@ -436,6 +469,7 @@ export class Television {
       webgl: !!this.world,
       reflections: this.reflections,
       keep3D: this.graphics === '3D',
+      software: this.software,
       start: this.hint?.size,
     })
     this.sizeCanvas()
