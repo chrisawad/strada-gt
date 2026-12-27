@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { namespace, publicCar, type Frame } from '../src/cast/protocol.ts'
+import type { CastPacket } from '../src/cast/delivery.ts'
 import { makeCar } from '../src/game/drive.ts'
 import { validFrame } from '../src/cast/protocol.ts'
 
@@ -87,6 +88,7 @@ test('the game sends only display frames to Cast, resumes its own session and st
   const display = await context.newPage()
   const errors: string[] = []
   const frames: Frame[] = []
+  let dropped = false
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await display.route('https://www.gstatic.com/cast/sdk/libs/caf_receiver/**', (r) =>
     r.fulfill({ contentType: 'application/javascript', body: sdk }),
@@ -100,15 +102,20 @@ test('the game sends only display frames to Cast, resumes its own session and st
       JSON.stringify({ name: 'Vera', quality: 'Low', sound: false, throttle: 'Auto' }),
     )
   })
-  await page.exposeFunction('forward', async (ns: string, msg: Frame | { type: string }) => {
+  await page.exposeFunction('forward', async (ns: string, msg: CastPacket | { type: 'hello' }) => {
     if (ns !== namespace) errors.push('wrong channel')
-    if (msg.type === 'raceView') {
-      if (validFrame(msg)) frames.push(msg)
+    if (msg.type === 'raceState') {
+      // The Cast route can open before the TV accepts the first frame.
+      if (!dropped) {
+        dropped = true
+        return
+      }
+      if (validFrame(msg.snapshot)) frames.push(msg.snapshot)
       else errors.push('unexpected fields')
     }
     return display.evaluate((value) => {
       const tv = window as any
-      tv.feed(value)
+      tv.feed({ ...value, sessionId: 'test-device', sequenceNumber: 7 })
       return tv.answers.pop()
     }, msg)
   })
@@ -125,6 +132,8 @@ test('the game sends only display frames to Cast, resumes its own session and st
     return
   }
   await click('Choose TV')
+  await expect(page.getByText(/Your TV is ready/)).toBeVisible()
+  expect(dropped).toBe(true)
   await click('Continue')
   expect(await page.evaluate(() => (window as any).castOptions)).toMatchObject({
     receiverApplicationId: process.env.VITE_CAST_APP_ID || expect.stringMatching(/^[a-f0-9]{8}$/i),
@@ -135,7 +144,9 @@ test('the game sends only display frames to Cast, resumes its own session and st
   await expect(page.getByRole('button', { name: 'Manage Cast' })).toBeVisible()
   await click('Start race')
   await expect(display.locator('.driver b')).toHaveText('Vera')
+  await expect(display.locator('.seat')).toHaveCount(1)
   await expect.poll(() => frames.some((v) => v.stage === 'running' && v.cars[0].speed > 0)).toBe(true)
+  await expect(display.locator('.speed')).not.toHaveText('0 km/h')
   await page.keyboard.press('Escape')
   await expect(display.locator('.cue')).toHaveText('Paused')
   await click('Manage Cast')
@@ -143,6 +154,38 @@ test('the game sends only display frames to Cast, resumes its own session and st
   await expect(display.locator('h1')).toContainText('Waiting')
   expect(errors).toEqual([])
   expect(frames.every((v, i) => i === 0 || v.revision > frames[i - 1].revision)).toBeTruthy()
+  await display.close()
+})
+
+test('the phone recovers a single view on a TV still running the previous receiver', async ({ page, context }) => {
+  test.skip(!process.env.VITE_CAST_APP_ID, 'No native Cast app configured')
+  const display = await context.newPage()
+  await display.route('https://www.gstatic.com/cast/sdk/libs/caf_receiver/**', (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: sdk }),
+  )
+  await display.goto('./receiver.html')
+  await page.addInitScript(() => {
+    if (!('PresentationRequest' in window))
+      Object.defineProperty(window, 'PresentationRequest', { value: class {} })
+  })
+  await page.route('https://www.gstatic.com/cv/js/sender/**', (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: senderSDK }),
+  )
+  await page.exposeFunction('forward', async (_: string, msg: CastPacket | { type: 'hello' }) => {
+    if (msg.type === 'raceState') return
+    return display.evaluate((value) => {
+      const tv = window as any
+      tv.feed({ ...value, sessionId: 'test-device' })
+      const response = tv.answers.pop()
+      if (response) delete response.stradaGT
+      return response
+    }, msg)
+  })
+  await page.goto('./')
+  await page.getByRole('button', { name: 'Cast', exact: true }).click()
+  await page.getByRole('button', { name: 'Choose TV' }).click()
+  await expect(page.getByText(/earlier TV version/)).toBeVisible()
+  await expect(display.locator('h1')).toContainText('Riviera')
   await display.close()
 })
 for (const light of [false, true]) {
@@ -182,15 +225,17 @@ for (const light of [false, true]) {
       await send(page, { type: 'hello' })
       await send(page, { type: 'getDisplayStatus', requestId: 42 })
       expect(await page.evaluate(() => (window as any).answers)).toEqual([
-        { type: 'displayStatus', requestId: 42 },
+        { type: 'displayStatus', requestId: 42, stradaGT: null },
       ])
-      await send(page, frame(2, 2))
+      // Cached senders may still deliver an unwrapped view with Cast metadata.
+      await send(page, { ...frame(2, 2), requestId: 883, sessionId: 'test' })
       await expect(page.locator('#screen')).toHaveAttribute('data-view', light ? 'light' : '3d')
       await expect(page.locator('.driver b')).toHaveText(['Ari', 'Leo'])
       await expect(page.locator('.speed')).toHaveText(['144 km/h', '162 km/h'])
       await send(page, frame(3, 1))
       await send(page, frame(3, 3), 'b')
       await send(page, { ...frame(3, 3), code: 'private' })
+      await send(page, { type: 'raceState', snapshot: { ...frame(3, 3), token: 'private' } })
       await expect(page.locator('.seat')).toHaveCount(2)
       if (process.env.SAVE_CAST)
         await page.screenshot({ path: 'screenshots/tv-' + (light ? 'light' : '3d') + '.jpg', quality: 92 })

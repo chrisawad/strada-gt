@@ -21,6 +21,7 @@ export type Profile = {
   assist: boolean
   tilt: boolean
   tiltDrift: boolean
+  holdLandscape: boolean
   sensitivity: 'Gentle' | 'Normal' | 'Quick'
   throttle: 'Auto' | 'Manual'
   camera: CameraMode
@@ -79,6 +80,7 @@ export function loadProfile(): Profile {
     assist: toggle('assist', true),
     tilt: toggle('tilt', false),
     tiltDrift: toggle('tiltDrift', false),
+    holdLandscape: toggle('holdLandscape', true),
     sensitivity: p.sensitivity === 'Gentle' || p.sensitivity === 'Quick' ? p.sensitivity : 'Normal',
     throttle: p.throttle === 'Manual' || p.throttle === 'Auto' ? p.throttle : touch ? 'Auto' : 'Manual',
     camera: views.includes(p.camera) ? p.camera : 'Chase',

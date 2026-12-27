@@ -339,6 +339,13 @@ export function Race({
   }
   const actions = useRef({ camera, sound })
   actions.current = { camera, sound }
+  const holdLandscape =
+    settings.tilt && settings.holdLandscape && !menu &&
+    r?.phase !== 'paused' && r?.phase !== 'finished' && r?.phase !== 'error'
+  useEffect(() => {
+    if (holdLandscape && canvas.current?.parentElement)
+      return tilt.holdLandscape(canvas.current.parentElement)
+  }, [holdLandscape])
   useEffect(() => {
     const run = new Run(
       canvas.current!,

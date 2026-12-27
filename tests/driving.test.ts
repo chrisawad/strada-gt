@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { getTrack } from '../src/game/tracks.ts'
 import { behind } from '../src/game/mirror.ts'
+import { turnedToPortrait } from '../src/game/landscape.ts'
 import { screenTilt, normalizedTilt, tiltMeter, driftAngle, driftSpeed, TiltDrift } from '../src/game/tilt.ts'
 import {
   cloneCar,
@@ -63,6 +64,23 @@ test('tilt has a rest zone, proportional steering and consistent signs in four o
   assert.ok(normalizedTilt(13, 'Gentle') < normalizedTilt(13, 'Normal'))
   assert.equal(normalizedTilt(13, 'Quick'), -normalizedTilt(-13, 'Quick'))
 })
+
+test('only the last ten degrees toward portrait release landscape on phones and tablets', () => {
+  for (const sign of [-1, 1]) {
+    for (const angle of [90, -90, 270]) {
+      assert.equal(turnedToPortrait(68 * sign, 66, angle), false)
+      assert.equal(turnedToPortrait(79 * sign, -89, angle), false)
+      assert.equal(turnedToPortrait(81 * sign, 89, angle), true)
+      assert.equal(turnedToPortrait(49 * sign, 3, angle), true)
+      assert.equal(turnedToPortrait(13 * sign, 0, angle), false)
+    }
+    for (const angle of [0, 180]) {
+      assert.equal(turnedToPortrait(21, sign * 74, angle), false)
+      assert.equal(turnedToPortrait(3, sign * 71, angle), true)
+      assert.equal(turnedToPortrait(0, sign * 10, angle), false)
+    }
+  }
+})
 test('horn survives a packet round trip and never changes the racing line', () => {
   const a = makeCar(0, 'Jo', 0, true)
   const b = cloneCar(a)
@@ -109,31 +127,38 @@ test('tilt drifting requires a sustained, deliberate turn at speed and releases 
     for (const dir of [-1, 1]) {
       const drift = new TiltDrift()
       const angle = driftAngle(mode)
-      const full = angle - 8
+      const full = { Gentle: 32, Normal: 23, Quick: 15 }[mode]
       const tilt = (x: number, t: number, brake = false, v = 25) => drift.sample(dir * x, mode, v, brake, t)
+      assert.equal(angle, { Gentle: 48, Normal: 40, Quick: 32 }[mode])
       assert.equal(normalizedTilt(dir * full, mode), dir)
-      assert.ok(Math.abs(tiltMeter(dir * angle, mode, true) - dir * 0.8) < 1e-7)
+      assert.ok(Math.abs(tiltMeter(dir * angle, mode, true) - dir * 0.875) < 1e-7)
       assert.equal(tilt(full, 0), false)
-      assert.equal(tilt(angle + 1, 100, false, driftSpeed - 0.1), false)
+      // Sustaining the old trigger angle should now just steer.
+      assert.equal(tilt(full + 8, 1), false)
+      assert.equal(tilt(full + 8, 250), false)
+      assert.equal(tilt(angle + 1, 300, false, driftSpeed - 0.1), false)
       assert.equal(tilt(angle + 1, 350), false)
       assert.equal(tilt(angle - 1, 410), false)
       assert.equal(tilt(angle, 430), false)
-      assert.equal(tilt(angle, 510), false)
-      assert.equal(tilt(angle, 530), true)
-      assert.equal(tilt(angle - 4, 580), true)
-      assert.equal(tilt(angle + 1, 600, true), false)
+      assert.equal(tilt(angle, 589), false)
+      assert.equal(tilt(angle, 590), true)
+      assert.equal(tilt(angle - 4, 610), true)
+      assert.equal(tilt(angle - 6, 630), false)
+      assert.equal(tilt(angle + 1, 640), false)
+      assert.equal(tilt(angle + 1, 800), true)
+      assert.equal(tilt(angle + 1, 810, true), false)
       assert.equal(tilt(angle + 1, 1200), false)
       assert.equal(tilt(full, 1210), false)
       assert.equal(tilt(angle + 1, 1220), false)
-      assert.equal(tilt(angle + 1, 1320), true)
+      assert.equal(tilt(angle + 1, 1390), true)
       assert.equal(tilt(-angle - 1, 1420), false)
-      assert.equal(tilt(-angle - 1, 1520), true)
+      assert.equal(tilt(-angle - 1, 1580), true)
       assert.equal(tilt(-angle - 1, 1620, false, 10), false)
       assert.equal(tilt(-angle - 1, 1920), false)
       drift.clear()
       assert.equal(tilt(-angle - 1, 2100), false)
-      assert.equal(tilt(-angle - 1, 2200), true)
-      assert.equal(tilt(0, 2220), false)
+      assert.equal(tilt(-angle - 1, 2270), true)
+      assert.equal(tilt(0, 2310), false)
     }
   }
 })

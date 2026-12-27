@@ -1,9 +1,11 @@
 import { clamp } from './math.ts'
+import { Landscape, screenAngle } from './landscape.ts'
 import type { Profile } from './profile.ts'
 
 type Sensitivity = Profile['sensitivity']
 const toRadians = Math.PI / 180
 const fullLock = { Gentle: 32, Normal: 23, Quick: 15 }
+const driftStart = { Gentle: 48, Normal: 40, Quick: 32 }
 const deadzone = 2
 
 // Project gravity onto the right edge of the screen. This works even when
@@ -25,10 +27,11 @@ export function normalizedTilt(degrees: number, sensitivity: Sensitivity) {
 // Steering reaches full lock before a more deliberate tilt reaches the
 // handbrake. A little hysteresis keeps sensor noise from pulsing the brake.
 export const driftSpeed = 12.5 // metres per second
-export const driftAngle = (s: Sensitivity) => fullLock[s] + 8
+export const driftAngle = (s: Sensitivity) => driftStart[s]
+export const driftMarker = 0.875
 export function tiltMeter(degrees: number, sensitivity: Sensitivity, drift: boolean) {
   return drift
-    ? clamp((0.8 * degrees) / driftAngle(sensitivity), -1, 1)
+    ? clamp((driftMarker * degrees) / driftAngle(sensitivity), -1, 1)
     : normalizedTilt(degrees, sensitivity)
 }
 export class TiltDrift {
@@ -50,13 +53,14 @@ export class TiltDrift {
     // After braking or a manual steering override, require a fresh tilt.
     if (override || (this.sliding && speed <= 10)) this.blocked = true
     if (this.blocked) return false
-    if (this.sliding) return true
+    if (this.sliding && angle > driftAngle(mode) - 6) return true
+    this.sliding = false
     if (speed < driftSpeed || angle < driftAngle(mode)) {
       this.since = undefined
       return false
     }
     this.since ??= now
-    this.sliding = now - this.since >= 90
+    this.sliding = now - this.since >= 160
     return this.sliding
   }
 }
@@ -71,7 +75,8 @@ let degrees = 0
 let timer = 0
 let listening = false
 let generation = 0
-const screenAngle = () => window.screen.orientation?.angle ?? window.orientation ?? 0
+let landscape: Landscape | undefined
+const drivingAngle = () => landscape?.angle() ?? screenAngle()
 function set(value: Status) {
   if (status === value) return
   status = value
@@ -86,10 +91,13 @@ function receive(e: DeviceOrientationEvent) {
     !Number.isFinite(e.gamma)
   )
     return
-  const next = screenAngle()
+  landscape?.sample(e.beta, e.gamma)
+  const next = drivingAngle()
   degrees = screenTilt(e.beta, e.gamma, next)
   if (angle !== next || center === undefined) {
-    center = degrees
+    // The OS can switch partway through a turn. Do not make a hard turn
+    // the new neutral position while the phone is still being rotated.
+    center = angle !== undefined && angle !== next && Math.abs(degrees) > 12 ? 0 : degrees
     angle = next
   }
   clearTimeout(timer)
@@ -97,6 +105,7 @@ function receive(e: DeviceOrientationEvent) {
 }
 function stop() {
   listening = false
+  landscape?.release()
   clearTimeout(timer)
   window.removeEventListener('deviceorientation', receive)
 }
@@ -164,10 +173,19 @@ export const tilt = {
       document.removeEventListener('visibilitychange', start)
     }
   },
+  holdLandscape(surface: HTMLElement) {
+    const guard = new Landscape(surface)
+    landscape = guard
+    return () => {
+      guard.dispose()
+      if (landscape === guard) landscape = undefined
+    }
+  },
   recenter() {
     if (status === 'ready') center = degrees
   },
   offset() {
-    return status === 'ready' && center !== undefined && angle === screenAngle() ? degrees - center : 0
+    if (status !== 'ready' || center === undefined || angle !== drivingAngle() || landscape?.turning()) return 0
+    return degrees - center
   },
 }

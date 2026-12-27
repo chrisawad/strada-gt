@@ -50,15 +50,18 @@ export function createMirror(
   })
   observer.observe(frame)
   function measure() {
-    const b = frame.getBoundingClientRect()
-    const bounds = canvas.getBoundingClientRect()
-    const x = canvas.width / bounds.width,
-      y = canvas.height / bounds.height
+    // These siblings share the playfield as their offset parent. Work in
+    // that space even while the phone OS rotates the viewport underneath.
+    // The frame's left inset marks its centre (translateX(-50%)).
+    const width = frame.offsetWidth
+    const height = frame.offsetHeight
+    const x = canvas.width / canvas.clientWidth
+    const y = canvas.height / canvas.clientHeight
     viewport.set(
-      Math.round((b.left - bounds.left) * x),
-      Math.round((bounds.bottom - b.bottom) * y),
-      Math.round(b.width * x),
-      Math.round(b.height * y),
+      Math.round((frame.offsetLeft - width / 2) * x),
+      Math.round((canvas.clientHeight - frame.offsetTop - height) * y),
+      Math.round(width * x),
+      Math.round(height * y),
     )
     pixelWidth = canvas.width
     pixelHeight = canvas.height

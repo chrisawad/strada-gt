@@ -6,7 +6,16 @@ import './tv.css'
 const display = new Television(document.querySelector<HTMLElement>('#screen')!)
 const started = createCastReceiver({
   namespace,
-  onMessage: (message) => display.receive(message),
+  onMessage(message) {
+    // The route can annotate the outer message. Validate the race itself
+    // independently and keep supporting phones with a cached old sender.
+    if (message.type === 'raceState') display.receive(message.snapshot)
+    if (message.type === 'raceView') {
+      const { requestId, sessionId, sequenceNumber, ...frame } = message
+      display.receive(frame)
+    }
+  },
+  getStatus: () => ({ stradaGT: display.revision() }),
   onDisconnect: () => display.clear(),
 })
 if (!started) display.clear('Open Strada GT on your phone and choose Cast, or open the TV browser view.')

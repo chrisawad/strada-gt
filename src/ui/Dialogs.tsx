@@ -22,7 +22,7 @@ import { difficulties, paintNames, paints, views } from '../game/drive.ts'
 import { bestFor, setupKey, validName, type Profile } from '../game/profile.ts'
 import { circuits } from '../game/tracks.ts'
 import { formatClock, ordinal } from '../game/math.ts'
-import { driftAngle, driftSpeed, tilt, tiltMeter } from '../game/tilt.ts'
+import { driftAngle, driftMarker, driftSpeed, tilt, tiltMeter } from '../game/tilt.ts'
 import { useFullscreen, useInstall } from '../platform.ts'
 
 export type Change = (patch: Partial<Profile>) => void
@@ -233,7 +233,7 @@ export function TiltOptions({ settings: p, change }: Preferences) {
       const x = tiltMeter(tilt.offset(), p.sensitivity, p.tiltDrift)
       if (marker.current) {
         marker.current.style.left = 50 + 48 * x + '%'
-        marker.current.classList.toggle('at-limit', p.tiltDrift && Math.abs(x) >= 0.8)
+        marker.current.classList.toggle('at-limit', p.tiltDrift && Math.abs(x) >= driftMarker)
       }
       frame = requestAnimationFrame(draw)
     }
@@ -280,8 +280,16 @@ export function TiltOptions({ settings: p, change }: Preferences) {
             active={p.tiltDrift}
             toggle={() => change({ tiltDrift: !p.tiltDrift })}
             small={
-              'Tilt past full steering lock at ' + speed + ' or faster. Ease back or brake to end the slide.'
+              'Hold a deep turn at ' + speed + ' or faster. Ease back or brake to end the slide.'
             }
+          />
+        )}
+        {p.tilt && state === 'ready' && (
+          <Switch
+            title="Hold landscape"
+            active={p.holdLandscape}
+            toggle={() => change({ holdLandscape: !p.holdLandscape })}
+            small="Keeps the race sideways through turns. Hold your phone upright for half a second to return to portrait."
           />
         )}
       </div>
@@ -305,9 +313,9 @@ export function TiltOptions({ settings: p, change }: Preferences) {
             </div>
             <p className="hint">
               {p.tiltDrift
-                ? 'Center the dot, then tilt ' +
+                ? 'Center the dot, then hold ' +
                   driftAngle(p.sensitivity) +
-                  '° into either striped end to drift.'
+                  '° briefly in either striped end to drift.'
                 : 'Hold your phone comfortably and center the dot. Tap either side of the screen to override tilt.'}
             </p>
             <button

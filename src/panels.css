@@ -52,8 +52,8 @@
 .tilt-line.drift-range {
   --zone: repeating-linear-gradient(-58deg, #ffcb28 0 4px, #6f5419 4px 7px);
   background:
-    var(--zone) left / 11.6% 100% no-repeat,
-    var(--zone) right / 11.6% 100% no-repeat,
+    var(--zone) left / 8% 100% no-repeat,
+    var(--zone) right / 8% 100% no-repeat,
     #ffffff24;
 }
 .tilt-line span.at-limit {

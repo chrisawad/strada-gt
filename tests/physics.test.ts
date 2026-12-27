@@ -116,3 +116,79 @@ test('braking, impacts and slipstream change speed predictably', () => {
   contacts([front, back], t)
   assert.ok(back.speed < 50 && front.speed > 40)
 })
+
+test('bumper impacts transfer momentum without snapping either car into the other lane', () => {
+  const t = getTrack('riviera')
+  for (const [frontSpeed, rearSpeed] of [[32, 52], [0, 82], [34, 35]]) {
+    for (const reverse of [true, false]) {
+      const lead = Object.assign(makeCar(0, 'A', 1, true), { s: 14.43, speed: frontSpeed })
+      const rear = Object.assign(makeCar(1, 'B', 2, true), { s: 10, speed: rearSpeed })
+      const cars = reverse ? [rear, lead] : [lead, rear]
+      for (let i = 0; i < 12; i++) {
+        const before = cars.map(cloneCar)
+        cars.forEach((c) => drive(c, neutral(), t, 1, true))
+        const free = cars.map(cloneCar)
+        contacts(cars, t, before)
+        assert.ok(lead.s - rear.s >= 4.42 - 1e-8)
+        cars.forEach((c, j) => {
+          assert.equal(c.x, free[j].x)
+          assert.equal(c.yaw, free[j].yaw)
+          assert.ok(c.s >= before[j].s)
+        })
+        if (i === 0) {
+          assert.ok(lead.speed > frontSpeed && rear.speed < rearSpeed)
+          assert.ok(lead.speed + rear.speed <= free[0].speed + free[1].speed)
+          assert.equal(!!lead.hit, rearSpeed - frontSpeed > 1.8)
+        }
+      }
+    }
+  }
+})
+
+test('sideswipes transfer lateral velocity without spinning the body or crossing a barrier', () => {
+  const t = getTrack('canyon')
+  const edge = t.info.width + 0.87
+  for (const side of [1, -1]) {
+    const a = Object.assign(makeCar(0, 'A', 1, true), { s: 45, x: side * edge, speed: 42 })
+    const b = Object.assign(makeCar(1, 'B', 2, true), {
+      s: 44, x: side * (edge - 1.97), speed: 46, yaw: side * 0.14,
+    })
+    const prev = [cloneCar(a), { ...b, x: b.x - side * 0.1 }]
+    const heading = b.yaw + b.slip
+    contacts([a, b], t, prev)
+    assert.equal(Math.abs(a.x), edge)
+    assert.ok(Math.abs(a.x - b.x) >= 2.04 - 1e-8)
+    assert.ok(Math.abs(prev[1].x - b.x) < 0.05)
+    assert.ok(Math.abs(heading - b.yaw - b.slip) < 1e-8)
+    assert.ok(Math.abs(b.yaw) < 0.1 && a.hit && b.hit)
+    assert.ok(a.speed < 42 && b.speed < 46)
+  }
+})
+
+test('a bump across the lap seam counts only the distance travelled after impact', () => {
+  const t = getTrack('riviera')
+  const front = Object.assign(makeCar(0, 'A', 1, true), { s: 3.55, speed: 0 })
+  const rear = Object.assign(makeCar(1, 'B', 2, true), { s: t.length - 0.9, speed: 82 })
+  stepPack([front, rear], rear, neutral(), t, 1, true, 'Rookie')
+  assert.equal(rear.finish, 0)
+  assert.equal(rear.laps.length, 0)
+  assert.ok(rear.s < t.length && rear.s > t.length - 0.9)
+  assert.ok(front.speed > 30 && front.s > 3.55)
+  for (let i = 0; i < 3; i++) stepPack([front, rear], rear, neutral(), t, 1, true, 'Rookie')
+  assert.equal(rear.laps.length, 1)
+  assert.ok(rear.finish > 1 / hz && rear.finish < 3 / hz)
+})
+
+test('an overtaking run stays continuous through the Red Canyon pack', () => {
+  const t = getTrack('canyon')
+  const cars = grid('You', 6)
+  const player = cars[5]
+  let hit = false
+  for (let i = 0; i < 720; i++) {
+    const before = cars.map((c) => c.x)
+    stepPack(cars, player, botInput(player, t, [], 0.75, 1), t, 1, true, 'Pro')
+    if (player.hit > 0) hit = true
+    cars.forEach((c, index) => assert.ok(Math.abs(c.x - before[index]) < 0.22))
+  }
+  assert.ok(hit)
+})

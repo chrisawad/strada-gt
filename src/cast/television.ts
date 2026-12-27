@@ -69,6 +69,11 @@ export class Television {
     this.root = root
     this.clear()
   }
+  // A connected Cast route alone doesn't mean a race reached the display.
+  // Report only the last accepted revision. Keep all driver data on the TV.
+  revision() {
+    return this.latest?.revision ?? null
+  }
   private release() {
     this.signal?.abort()
     this.world?.dispose()
@@ -84,7 +89,7 @@ export class Television {
     delete this.root.dataset.seats
     this.root.textContent = ''
   }
-  clear(message = 'Waiting for the driver…') {
+  clear(message = 'Waiting for your phone…') {
     clearTimeout(this.timeout)
     this.release()
     this.key = ''
@@ -102,7 +107,7 @@ export class Television {
     this.arrived = now
     this.current = v.cars.map(toCar)
     clearTimeout(this.timeout)
-    this.timeout = window.setTimeout(() => this.clear('Waiting for the driver to reconnect…'), 15000)
+    this.timeout = window.setTimeout(() => this.clear('Waiting for your phone to reconnect…'), 15000)
     if (menuStage(v)) {
       const key = JSON.stringify([v.track, v.mode, v.laps, v.stage, v.cars])
       if (key === this.key) return
@@ -142,7 +147,10 @@ export class Television {
         (v.stage === 'home' ? v.mode : track.name) + '   /   ' + v.laps + (v.laps === 1 ? ' lap' : ' laps'),
       ),
     )
-    if (v.stage === 'home') return
+    if (v.stage === 'home') {
+      this.root.append(tag('p', 'start-hint', 'Start a ' + (v.mode === 'Time trial' ? 'time trial' : 'race') + ' on your phone.'))
+      return
+    }
     const list = tag('ol', 'drivers')
     const cars = this.current.slice()
     if (v.stage === 'results') cars.sort(rankCars)

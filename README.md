@@ -33,7 +33,9 @@ Use **Brake** to cut the throttle and scrub speed. Hold **Drift** while turning 
 
 For tilt, choose **Settings → Tilt steering** and grant motion access if prompted. Hold the phone at a comfortable angle and press **Center steering**. Try **Gentle** for long sweeping turns or **Quick** for smaller movements. Pressing either side of the screen or using the keyboard overrides tilt until you release. You can recenter from the pause or race menu. The game processes orientation readings on your device and saves just your preferences.
 
-Enable **Tilt to drift** under Tilt steering to start a slide with a deeper turn. At 45 km/h (28 mph) or faster, hold the dot in either striped end of the meter for a moment. The trigger is 40° on Gentle, 31° on Normal and 23° on Quick, measured from your center. Ease back to regain grip. Press **Brake** to slow down and cancel the slide. Ease the phone back inside the normal steering range before starting another slide. The **Drift** pedal still works with tilt drifting off.
+Enable **Tilt to drift** under Tilt steering to start a slide with a deeper turn. At 45 km/h (28 mph) or faster, hold the dot in either striped end of the meter for 0.16 seconds. The trigger is 48° on Gentle, 40° on Normal and 32° on Quick, measured from your center. Ease back to regain grip. Press **Brake** to slow down and cancel the slide. Ease the phone back inside the normal steering range before starting another slide. The **Drift** pedal still works with tilt drifting off.
+
+**Hold landscape** is on by default with tilt steering. You can start in portrait. Once you're racing in landscape, the game keeps the view steady through hard turns. To switch back, turn the phone to within 10° of portrait and hold it there for half a second. Keep the screen raised so the motion sensor can tell which way is up. The game requests a screen lock where available and adjusts the playfield if the browser rotates early. Your phone's system rotation settings still apply. Pause to turn the option off.
 
 Switch to **Hood** for the first-person view. A live mirror appears while another driver is close behind. Horn taps carry to nearby drivers in multiplayer. Sound settings apply to the horn too.
 
@@ -42,6 +44,8 @@ Pause a solo race and choose **Photo mode** to orbit the car. Drag, use the arro
 ## Race on a TV
 
 Choose **Cast** on the home screen, in the lobby or from the race menu. In Chrome on Android or desktop, choose **Choose TV** and select your Cast display. Just one player needs to cast. Start or join a race on each device as usual. Solo racing fills the TV. Multiplayer splits it into two to six independent chase cameras in starting grid order. Sound and controls stay on each player's device.
+
+For a solo race, tap **Continue** and then **Start race** on the phone. The TV should show the selected circuit before the countdown. The phone checks that the TV accepted a game update and resends it if needed. If the TV falls behind, open **Manage Cast** in the race menu and use **Sync TV** when offered. To refresh a TV still showing an earlier version, stop casting and choose the display again.
 
 For a browser display, choose **Pair TV browser**. Open the [TV view](https://chrisawad.github.io/strada-gt/tv.html) on a screen on the same network and enter the six-character TV code, or open the TV link on a second monitor. The TV code expires after three minutes and accepts one screen. Keep it separate from the five-character room code. Open Cast again and choose **Stop casting** to disconnect.
 

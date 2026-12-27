@@ -37,7 +37,7 @@ function Code({ code }: { code: string }) {
 }
 export function CastButton({ compact = false }: { compact?: boolean }) {
   const [open, show] = useState(false)
-  const { native, error, pairing, paired, code } = useSyncExternalStore(
+  const { native, delivery, error, pairing, paired, code } = useSyncExternalStore(
     television.subscribe,
     television.status,
   )
@@ -67,13 +67,24 @@ export function CastButton({ compact = false }: { compact?: boolean }) {
         <Modal title={connected ? 'Casting to TV' : 'Cast to TV'} close={close} icon={icon}>
           {connected ? (
             <>
-              <p>
-                Your TV shows the race. Drive and listen on your device. In multiplayer, every driver gets a
-                separate view on the TV.
+              <p role="status">
+                {paired || delivery === 'received'
+                  ? 'Your TV is ready. Start or resume a race on this device. One player fills the TV.'
+                  : delivery === 'waiting'
+                    ? 'The TV connected but hasn’t confirmed the picture. Try syncing again.'
+                    : delivery === 'legacy'
+                      ? 'Connected to an earlier TV version. Start a race on this device.'
+                      : 'Checking the picture on your TV…'}
               </p>
+              <p className="hint">Controls and sound stay here. Multiplayer splits the TV between drivers.</p>
               <button className="primary" onClick={close}>
                 Continue
               </button>
+              {!paired && (delivery === 'waiting' || delivery === 'legacy') && (
+                <button className="secondary" onClick={television.sync}>
+                  <RefreshCw /> Sync TV
+                </button>
+              )}
               <button className="secondary" onClick={television.stop}>
                 <Unplug /> Stop casting
               </button>

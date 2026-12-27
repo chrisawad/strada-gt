@@ -1,14 +1,16 @@
 import { createCastSender } from '@chrisawad/cast/sender'
 import { read, write } from '../game/profile.ts'
 import { namespace, type Frame, type View } from './protocol.ts'
+import { castDelivery, type CastPacket, type Delivery } from './delivery.ts'
 import type { BrowserScreen } from './pair.ts'
 
 const appId = import.meta.env.VITE_CAST_APP_ID?.trim()
 const sender = appId
-  ? createCastSender<Frame>({
+  ? createCastSender<CastPacket>({
       appId,
       namespace,
       mergePending(tail, next) {
+        if (tail.type !== next.type || tail.type === 'getDisplayStatus') return false
         Object.assign(tail, next)
         return true
       },
@@ -16,6 +18,7 @@ const sender = appId
   : undefined
 
 type Status = {
+  delivery?: Delivery
   native: 'idle' | 'loading' | 'ready' | 'picker' | 'connected' | 'unavailable'
   error: string
   pairing: boolean
@@ -30,6 +33,9 @@ let revision = Date.now() * 100
 let keepAlive = 0
 let pending: AbortController | undefined
 let request = 0
+const feed = sender && castDelivery(sender, (delivery) => {
+  if (state.delivery !== delivery) update({ delivery })
+})
 
 function update(patch: Partial<Status>) {
   state = { ...state, ...patch }
@@ -38,7 +44,7 @@ function update(patch: Partial<Status>) {
 function transmit() {
   if (!latest || !(sender?.isConnected() || state.paired)) return
   const frame: Frame = { ...latest, type: 'raceView', revision: ++revision }
-  if (sender?.isConnected()) sender.send(frame)
+  if (sender?.isConnected()) feed?.send(frame)
   else paired?.send(frame)
 }
 function changed() {
@@ -50,6 +56,7 @@ function changed() {
 }
 sender?.subscribe(() => {
   write('cast', sender.sessionId() || null, true)
+  feed?.attach()
   update({ native: sender.isConnected() ? 'connected' : 'ready', error: '' })
   changed()
 })
@@ -65,6 +72,9 @@ export const television = {
   show(view: View) {
     latest = view
     transmit()
+  },
+  sync() {
+    if (sender?.isConnected()) void sender.resume()
   },
   async prepare() {
     if (state.native !== 'idle' && state.native !== 'unavailable') return

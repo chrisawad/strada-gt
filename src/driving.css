@@ -7,6 +7,38 @@
   overflow: clip;
   background: #090e16;
 }
+.race {
+  container: race / size;
+  --safe-left: env(safe-area-inset-left);
+  --safe-right: env(safe-area-inset-right);
+  --safe-top: env(safe-area-inset-top);
+  --safe-bottom: env(safe-area-inset-bottom);
+}
+/* Preserve a landscape playfield across an early OS rotation. The HUD
+   follows the playfield dimensions, including the physical notch. */
+@media (orientation: portrait) {
+  .race[data-turn] {
+    position: fixed;
+    inset: 0 auto auto 0;
+    inline-size: 100dvh;
+    block-size: 100dvw;
+    transform-origin: top left;
+  }
+  .race[data-turn='right'] {
+    transform: translateX(100dvw) rotate(90deg);
+    --safe-left: env(safe-area-inset-top);
+    --safe-right: env(safe-area-inset-bottom);
+    --safe-top: env(safe-area-inset-right);
+    --safe-bottom: env(safe-area-inset-left);
+  }
+  .race[data-turn='left'] {
+    transform: translateY(100dvh) rotate(-90deg);
+    --safe-left: env(safe-area-inset-bottom);
+    --safe-right: env(safe-area-inset-top);
+    --safe-top: env(safe-area-inset-left);
+    --safe-bottom: env(safe-area-inset-right);
+  }
+}
 .photo,
 .orbit {
   position: absolute;
@@ -59,6 +91,7 @@
   padding: 10px 17px;
 }
 .starting {
+  block-size: 100%;
   position: absolute;
   inset: 0;
 }
@@ -74,7 +107,7 @@
 }
 .loader {
   position: absolute;
-  inset: auto auto 10dvh var(--left);
+  inset: auto auto 10cqh var(--left);
   display: flex;
   align-items: center;
   gap: 20px;
@@ -96,11 +129,11 @@
   block-size: 100%;
 }
 .dash {
-  --hud: clamp(20px, 3.25vw, 80px);
-  --edge: max(var(--hud), env(safe-area-inset-left));
-  --far: max(var(--hud), env(safe-area-inset-right));
-  --lower: max(3.8dvh, env(safe-area-inset-bottom));
-  --upper: max(3dvh, env(safe-area-inset-top));
+  --hud: clamp(20px, 3.25cqw, 80px);
+  --edge: max(var(--hud), var(--safe-left));
+  --far: max(var(--hud), var(--safe-right));
+  --lower: max(3.8cqh, var(--safe-bottom));
+  --upper: max(3cqh, var(--safe-top));
   user-select: none;
   pointer-events: none;
   color: #fff;
@@ -113,20 +146,20 @@
   inset: var(--upper) var(--far) auto var(--edge);
   display: flex;
   align-items: flex-start;
-  gap: 3vw;
+  gap: 3cqw;
   justify-content: space-between;
 }
 .status,
 .timing {
   display: flex;
-  gap: 2.4vw;
+  gap: 2.4cqw;
   filter: drop-shadow(0 2px 6px #000a);
 }
 .status span,
 .timing span,
 .unit {
   display: block;
-  font-size: clamp(11px, 0.93vw, 19px);
+  font-size: clamp(11px, 0.93cqw, 19px);
   line-height: 1.15;
   font-weight: 750;
   text-transform: uppercase;
@@ -134,7 +167,7 @@
 }
 .status b,
 .count {
-  font: italic 800 clamp(42px, 4.21vw, 85px) / 1 var(--display);
+  font: italic 800 clamp(42px, 4.21cqw, 85px) / 1 var(--display);
 }
 .status > div:first-child b,
 .status svg {
@@ -151,7 +184,7 @@
   text-align: right;
 }
 .timing b {
-  font: 700 clamp(20px, 2vw, 42px) / 1.24 var(--numbers);
+  font: 700 clamp(20px, 2cqw, 42px) / 1.24 var(--numbers);
   font-variant-numeric: tabular-nums;
 }
 .timing small {
@@ -185,15 +218,15 @@
 }
 .dial,
 .minimap {
-  width: clamp(150px, min(17vw, 28dvh), 350px);
+  width: clamp(150px, min(17cqw, 28cqh), 350px);
   position: absolute;
   bottom: var(--lower);
   filter: drop-shadow(0 3px 4px #000b);
 }
 .minimap {
   left: var(--edge);
-  width: clamp(155px, min(15vw, 27dvh), 335px);
-  bottom: calc(var(--lower) + 1dvh);
+  width: clamp(155px, min(15cqw, 27cqh), 335px);
+  bottom: calc(var(--lower) + 1cqh);
 }
 .dial {
   aspect-ratio: 200/148;
@@ -279,7 +312,7 @@
   filter: drop-shadow(0 3px 12px #000b);
 }
 .count {
-  font-size: clamp(75px, 13dvh, 153px);
+  font-size: clamp(75px, 13cqh, 153px);
   display: block;
   animation: count 0.84s ease-out both;
   -webkit-text-stroke: 1px #0005;
@@ -332,9 +365,9 @@
   z-index: 1;
   visibility: hidden;
   pointer-events: none;
-  top: max(3dvh, env(safe-area-inset-top));
+  top: max(3cqh, var(--safe-top));
   left: 50%;
-  width: min(31vw, 54dvh, 504px);
+  width: min(31cqw, 54cqh, 504px);
   aspect-ratio: 4;
   transform: translateX(-50%);
   border-radius: 3.2% / 13%;
@@ -366,8 +399,8 @@
   cursor: default;
   justify-content: flex-start;
   gap: 0.18em;
-  padding-left: max(1.3vw, env(safe-area-inset-left));
-  font: italic 800 clamp(16px, min(3.1vw, 5.5dvh), 30px) / 1 var(--display);
+  padding-left: max(1.3cqw, var(--safe-left));
+  font: italic 800 clamp(16px, min(3.1cqw, 5.5cqh), 30px) / 1 var(--display);
   letter-spacing: 0.05em;
   text-shadow: 0 2px 5px #000;
   text-transform: uppercase;
@@ -375,7 +408,7 @@
 }
 .steer-zone.right {
   flex-direction: row-reverse;
-  padding: 0 max(1.3vw, env(safe-area-inset-right)) 0 0;
+  padding: 0 max(1.3cqw, var(--safe-right)) 0 0;
 }
 .steer-zone:active:not(:disabled) {
   transform: none;
@@ -408,7 +441,7 @@
   background: radial-gradient(ellipse 78% 13% at 0% 50%, #040714d6, transparent);
 }
 .steer-zone.held::before {
-  background: radial-gradient(ellipse min(13vw, 165px) 44% at 0 50%, #ffda235e, transparent);
+  background: radial-gradient(ellipse min(13cqw, 165px) 44% at 0 50%, #ffda235e, transparent);
 }
 .guide .steer-zone svg,
 .steer-zone.held svg,
@@ -422,8 +455,8 @@
   gap: var(--gap);
 }
 .pedals {
-  --size: clamp(62px, min(10.8vw, 20.5dvh), 116px);
-  --gap: clamp(6px, 1.05vw, 12px);
+  --size: clamp(62px, min(10.8cqw, 20.5cqh), 116px);
+  --gap: clamp(6px, 1.05cqw, 12px);
   position: absolute;
   inset: auto var(--far) var(--lower) var(--edge);
   justify-content: flex-end;
@@ -438,11 +471,11 @@
   flex-direction: column;
   gap: 3px;
   color: white;
-  font: italic 800 clamp(16px, min(2.55vw, 5.1dvh), 26px) / 1 var(--display);
+  font: italic 800 clamp(16px, min(2.55cqw, 5.1cqh), 26px) / 1 var(--display);
   letter-spacing: 0.03em;
   text-transform: uppercase;
   border: 1.5px solid #ffffffa1;
-  border-radius: clamp(13px, 2.7dvh, 24px);
+  border-radius: clamp(13px, 2.7cqh, 24px);
   background: linear-gradient(#202a39c4, #060b15cf);
   pointer-events: auto;
   touch-action: none;
@@ -502,11 +535,11 @@
 }
 .horn-pad {
   position: absolute;
-  left: calc(50% - min(15vw, 210px));
+  left: calc(50% - min(15cqw, 210px));
   bottom: 0;
 }
 .horn {
-  --horn: clamp(46px, 6.9vw, 62px);
+  --horn: clamp(46px, 6.9cqw, 62px);
   width: var(--horn);
   height: var(--horn);
   border-radius: 50%;
@@ -523,33 +556,33 @@
   bottom: 0;
 }
 .touch .horn {
-  --horn: clamp(46px, min(7.8vw, 14dvh), 67px);
+  --horn: clamp(46px, min(7.8cqw, 14cqh), 67px);
 }
 .touch .dial {
-  width: clamp(108px, 14vw, 212px);
+  width: clamp(108px, 14cqw, 212px);
   right: 50%;
   transform: translateX(50%);
   bottom: var(--lower);
 }
 .touch .minimap {
   bottom: auto;
-  top: calc(var(--upper) + clamp(83px, 7vw, 124px));
-  width: clamp(100px, 13.3vw, 230px);
+  top: calc(var(--upper) + clamp(83px, 7cqw, 124px));
+  width: clamp(100px, 13.3cqw, 230px);
 }
 .touch .auto-help {
-  bottom: calc(var(--lower) + clamp(94px, 12vw, 182px));
+  bottom: calc(var(--lower) + clamp(94px, 12cqw, 182px));
 }
-@media (max-aspect-ratio: 1.12) {
+@container race (max-aspect-ratio: 1.12) {
   .dash {
-    --hud: 4.6vw;
-    --upper: max(2.4dvh, env(safe-area-inset-top));
+    --hud: 4.6cqw;
+    --upper: max(2.4cqh, var(--safe-top));
   }
   .race-top {
     align-items: flex-start;
     gap: 12px;
   }
   .status {
-    gap: 5vw;
+    gap: 5cqw;
   }
   .race-tools {
     position: absolute;
@@ -559,45 +592,45 @@
     gap: 9px;
   }
   .timing b {
-    font-size: clamp(18px, 5.2vw, 32px);
+    font-size: clamp(18px, 5.2cqw, 32px);
   }
   .status b {
-    font-size: clamp(32px, 9.6vw, 60px);
+    font-size: clamp(32px, 9.6cqw, 60px);
   }
   .status span,
   .timing span {
-    font-size: clamp(10px, 2.6vw, 15px);
+    font-size: clamp(10px, 2.6cqw, 15px);
   }
   .minimap,
   .touch .minimap {
     top: calc(var(--upper) + 71px);
     bottom: auto;
     left: var(--edge);
-    width: clamp(90px, 24vw, 168px);
+    width: clamp(90px, 24cqw, 168px);
   }
   .announcement {
     top: 31%;
   }
   .announcement:has(.count) {
-    top: max(97px, 14.5dvh);
+    top: max(97px, 14.5cqh);
   }
   .count {
-    font-size: 10.7dvh;
+    font-size: 10.7cqh;
   }
   .dial,
   .touch .dial {
-    width: clamp(97px, 28vw, 192px);
+    width: clamp(97px, 28cqw, 192px);
     right: 50%;
     transform: translateX(50%);
-    bottom: calc(var(--lower) + clamp(59px, 18vw, 112px));
+    bottom: calc(var(--lower) + clamp(59px, 18cqw, 112px));
   }
   .pedals {
-    --size: clamp(53px, 17.35vw, 106px);
-    --gap: 1.75vw;
+    --size: clamp(53px, 17.35cqw, 106px);
+    --gap: 1.75cqw;
   }
   .pedal:not(.horn) {
     width: calc(var(--size) * 1.13);
-    font-size: clamp(15px, 4.3vw, 23px);
+    font-size: clamp(15px, 4.3cqw, 23px);
     border-radius: 15px;
   }
   .pedals.manual .handbrake {
@@ -607,11 +640,11 @@
     bottom: calc(100% + var(--gap) + 4px);
   }
   .touch .dial {
-    bottom: calc(var(--lower) + clamp(70px, 21vw, 129px));
+    bottom: calc(var(--lower) + clamp(70px, 21cqw, 129px));
   }
   .rear-mirror {
-    width: min(49vw, 100vw - 185px, 414px);
-    top: calc(max(2.4dvh, env(safe-area-inset-top)) + clamp(75px, 12vw, 110px));
+    width: min(49cqw, 100cqw - 185px, 414px);
+    top: calc(max(2.4cqh, var(--safe-top)) + clamp(75px, 12cqw, 110px));
     left: 56.35%;
   }
   .race:not(.touch) .horn-pad {
@@ -619,12 +652,12 @@
     bottom: calc(var(--lower) + 52px);
   }
   .touch .auto-help {
-    top: max(calc(var(--upper) + 49px), 8.5dvh);
+    top: max(calc(var(--upper) + 49px), 8.5cqh);
     bottom: auto;
     font-size: 11px;
     padding: 6px 9px;
     white-space: normal;
-    max-width: 36vw;
+    max-width: 36cqw;
     text-align: center;
   }
   .key-help {
@@ -640,14 +673,14 @@
     font-size: 10px;
   }
 }
-@media (max-height: 560px) and (min-aspect-ratio: 1.121) {
+@container race (max-height: 560px) and (min-aspect-ratio: 1.121) {
   .dash {
-    --hud: 3.2vw;
-    --lower: max(4dvh, env(safe-area-inset-bottom));
-    --upper: max(3.7dvh, env(safe-area-inset-top));
+    --hud: 3.2cqw;
+    --lower: max(4cqh, var(--safe-bottom));
+    --upper: max(3.7cqh, var(--safe-top));
   }
   .status b {
-    font-size: clamp(27px, 9dvh, 46px);
+    font-size: clamp(27px, 9cqh, 46px);
   }
   .status span,
   .timing span {
@@ -667,7 +700,7 @@
     height: 44px;
   }
   .count {
-    font-size: 20dvh;
+    font-size: 20cqh;
   }
   .announcement span {
     padding: 6px 10px;
@@ -684,22 +717,22 @@
     font-size: 10px;
   }
   .dial {
-    width: 17vw;
+    width: 17cqw;
   }
   .minimap {
-    width: 16vw;
+    width: 16cqw;
   }
   .touch .dial {
-    width: clamp(76px, 21.4dvh, 122px);
+    width: clamp(76px, 21.4cqh, 122px);
     bottom: var(--lower);
     right: 50%;
   }
   .touch .minimap {
-    top: calc(var(--upper) + 14.9dvh);
-    width: clamp(70px, 13vw, 128px);
+    top: calc(var(--upper) + 14.9cqh);
+    width: clamp(70px, 13cqw, 128px);
   }
   .touch .auto-help {
-    bottom: calc(var(--lower) + 17dvh + 11px);
+    bottom: calc(var(--lower) + 17cqh + 11px);
     left: auto;
     right: var(--far);
     transform: none;
@@ -707,20 +740,20 @@
     padding: 5px 8px;
   }
   .pedals {
-    --size: clamp(55px, min(20.5dvh, 10.95vw), 93px);
+    --size: clamp(55px, min(20.5cqh, 10.95cqw), 93px);
   }
   .pedals.manual .pedal:not(.horn) {
     width: calc(var(--size) * 1.04);
   }
   .touch .auto-help {
-    bottom: calc(var(--lower) + 21dvh + 14px);
+    bottom: calc(var(--lower) + 21cqh + 14px);
   }
   .race:not(.touch) .horn-pad {
-    left: calc(20vw - 2px);
+    left: calc(20cqw - 2px);
   }
   .rear-mirror {
     left: 46%;
-    width: min(31vw, 52dvh, max(100vw - 388px, 129px));
+    width: min(31cqw, 52cqh, max(100cqw - 388px, 129px));
   }
   .rear-mirror.visible ~ .dash .announcement {
     top: 23%;
@@ -731,19 +764,19 @@
   }
 }
 
-@media (min-aspect-ratio: 1.121) and (max-width: 760px) {
+@container race (min-aspect-ratio: 1.121) and (max-width: 760px) {
   .rear-mirror {
     left: 45%;
   }
 }
-@media (min-aspect-ratio: 1.121) and (max-width: 540px) {
+@container race (min-aspect-ratio: 1.121) and (max-width: 540px) {
   .pedals.manual .handbrake {
     position: absolute;
     right: 0;
     bottom: calc(100% + var(--gap) + 2px);
   }
   .pedals {
-    --size: clamp(48px, 13.6vw, 58px);
+    --size: clamp(48px, 13.6cqw, 58px);
   }
   .race:not(.touch) .horn-pad {
     left: 0;

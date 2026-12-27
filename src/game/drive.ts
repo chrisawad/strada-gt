@@ -81,6 +81,12 @@ export function drive(
   model = handling,
 ) {
   if (c.finish) return
+  const before = c.s
+  integrate(c, u, track, assist, model)
+  finishStep(c, before, track.length, totalLaps)
+}
+
+function integrate(c: Car, u: Controls, track: Track, assist: boolean, model: number) {
   const f = track.near(c.s)
   const width = track.info.width
   const onDirt = Math.abs(c.x) > width - 0.15
@@ -141,7 +147,6 @@ export function drive(
     10,
     step,
   )
-  const before = c.s
   c.s += (step * c.speed * Math.cos(c.yaw)) / (1 - f.curve * c.x)
   c.x += step * c.speed * Math.sin(c.yaw)
   const edge = width + 0.87
@@ -156,7 +161,10 @@ export function drive(
     c.yaw = -side * clamp(0.075 + impact * 0.007, 0.07, 0.23)
     c.slip *= 0.3
   }
-  const line = (c.laps.length + 1) * track.length
+}
+
+function finishStep(c: Car, before: number, length: number, totalLaps: number) {
+  const line = (c.laps.length + 1) * length
   if (c.s >= line) {
     const end = (c.ticks + clamp((line - before) / (c.s - before))) * step
     c.laps.push(end)
@@ -245,7 +253,89 @@ export function botInput(c: Car, track: Track, cars: Car[], skill: number, lane:
   }
 }
 
-export function contacts(cars: Car[], track: Track) {
+const carLength = 4.42
+const carWidth = 2.04
+type Position = Pick<Car, 's' | 'x'>
+
+// The velocity can change at impact, but the body shouldn't instantly turn
+// with it. The existing tire slip settles the body over subsequent ticks.
+function deflect(c: Car, lateral: number) {
+  const yaw = clamp(Math.atan2(lateral, Math.max(4, c.speed * Math.cos(c.yaw))), -0.47, 0.47)
+  c.slip = clamp(c.slip + c.yaw - yaw, -0.62, 0.62)
+  c.yaw = yaw
+}
+
+function impact(a: Car, b: Car, closing: number) {
+  if (closing <= 1.8) return
+  const force = Math.min(0.85, 0.1 + closing * 0.045)
+  a.hit = Math.max(a.hit, force)
+  b.hit = Math.max(b.hit, force)
+}
+
+// Which faces touched first? At a corner both intervals can cross within
+// one tick. The last axis to enter the box gives the collision normal.
+// Already touching cars stay on the shallower axis even while separating.
+function bumper(gap: number, dx: number, lastGap: number, lastX: number) {
+  const along = carLength - Math.abs(gap)
+  const across = carWidth - Math.abs(dx)
+  const ds = Math.abs(lastGap) - carLength
+  const lateral = Math.abs(lastX) - carWidth
+  if (ds < 0 && lateral < 0) return along <= across
+  if (ds < 0) return false
+  if (lateral < 0) return true
+  return ds * across >= lateral * along
+}
+
+function resolvePair(a: Car, b: Car, track: Track, prevA?: Position, prevB?: Position) {
+  const gap = delta(a.s - b.s, track.length)
+  const dx = a.x - b.x
+  if (Math.abs(gap) >= carLength || Math.abs(dx) >= carWidth) return false
+  const lastGap = prevA && prevB ? delta(prevA.s - prevB.s, track.length) : gap
+  const lastX = prevA && prevB ? prevA.x - prevB.x : dx
+  if (bumper(gap, dx, lastGap, lastX)) {
+    const front = gap > 0 ? a : b
+    const rear = gap > 0 ? b : a
+    const start = gap > 0 ? prevB : prevA
+    // Split the distance travelled after contact, never roll a car back
+    // past its previous position or give a centred strike a steering kick.
+    const room = start ? Math.max(0, rear.s - start.s) : 0
+    const correction = Math.min(room, (carLength - Math.abs(gap)) * 0.5)
+    rear.s -= correction
+    front.s += correction
+    const closing = rear.speed - front.speed
+    if (closing > 0) {
+      rear.speed -= 0.6 * closing
+      front.speed += 0.49 * closing
+      impact(front, rear, closing)
+    }
+  } else {
+    const side = dx >= 0 ? 1 : -1
+    const edge = track.info.width + 0.87
+    const overlap = carWidth - Math.abs(dx)
+    // Share a scrape unless one of the cars is pinned against a barrier.
+    // Limit the correction for an existing overlap, including pile-ups.
+    const roomA = Math.min(0.025, edge - side * a.x)
+    const roomB = Math.min(0.025, edge + side * b.x)
+    const push = Math.min(roomA, Math.max(overlap * 0.5, overlap - roomB))
+    a.x += side * push
+    b.x -= side * Math.min(roomB, overlap - push)
+    const va = a.speed * Math.sin(a.yaw)
+    const vb = b.speed * Math.sin(b.yaw)
+    const closing = (vb - va) * side
+    if (closing > 0) {
+      const transfer = closing * 0.55 * side
+      deflect(a, va + transfer)
+      deflect(b, vb - transfer)
+      const drag = Math.min(2, closing * 0.11)
+      a.speed = Math.max(0, a.speed - drag)
+      b.speed = Math.max(0, b.speed - drag)
+      impact(a, b, closing)
+    }
+  }
+  return true
+}
+
+export function contacts(cars: Car[], track: Track, previous?: Position[]) {
   for (const c of cars) {
     const drafting =
       c.speed > 22 &&
@@ -255,38 +345,21 @@ export function contacts(cars: Car[], track: Track) {
       })
     c.drafting = damp(c.drafting, drafting ? 1 : 0, drafting ? 2.8 : 1.45, step)
   }
-  for (let i = 0; i < cars.length; i++)
-    for (let j = i + 1; j < cars.length; j++) {
-      const a = cars[i],
-        b = cars[j]
+  // An impulse can propagate to the next car in a tight pack.
+  for (let pass = 0; pass < 3; pass++) {
+    let touching = false
+    for (let i = 0; i < cars.length; i++) {
+      const a = cars[i]
       // A car that never launched becomes non-contact when the field laps it.
-      if (a.finish || b.finish || (a.speed === 0 && a.s < 0) || (b.speed === 0 && b.s < 0)) continue
-      const gap = delta(a.s - b.s, track.length)
-      const dx = a.x - b.x
-      if (Math.abs(gap) >= 4.42 || Math.abs(dx) >= 2.04) continue
-      const front = gap > 0 ? a : b,
-        rear = gap > 0 ? b : a
-      const closing = rear.speed - front.speed
-      const side = dx >= 0 ? 1 : -1
-      if (Math.abs(gap) > 3.65 && closing > 0 && Math.abs(dx) < 1.8) {
-        const change = Math.min(closing * 0.64, 18)
-        rear.speed -= change
-        front.speed = Math.min(84, front.speed + change * 0.77)
-        rear.yaw += (rear.x >= front.x ? 1 : -1) * 0.05
-        if (closing > 2.5) rear.hit = front.hit = Math.min(0.85, 0.26 + closing * 0.045)
-      } else {
-        const overlap = 2.04 - Math.abs(dx)
-        const edge = track.info.width + 0.87
-        a.x = clamp(a.x + side * overlap * 0.5, -edge, edge)
-        b.x = clamp(b.x - side * overlap * 0.5, -edge, edge)
-        if ((a.yaw - b.yaw) * side < 0) {
-          const bump = clamp(Math.abs(a.yaw - b.yaw), 0.025, 0.16)
-          a.yaw += side * bump * 0.79
-          b.yaw -= side * bump * 0.79
-          if (bump > 0.09) a.hit = b.hit = 0.42
-        }
+      if (a.finish || (a.speed === 0 && a.s < 0)) continue
+      for (let j = i + 1; j < cars.length; j++) {
+        const b = cars[j]
+        if (b.finish || (b.speed === 0 && b.s < 0)) continue
+        if (resolvePair(a, b, track, previous?.[i], previous?.[j])) touching = true
       }
     }
+    if (!touching) break
+  }
 }
 
 export function grid(name: string, paint: number) {
@@ -315,6 +388,13 @@ export function stepPack(
           [1.35, -1.6, 2.3, -2.15, 0.1][i],
         ),
   )
-  cars.forEach((c, i) => drive(c, inputs[i], track, laps, c === player ? assist : true))
-  contacts(cars, track)
+  const previous = cars.map(({ s, x }) => ({ s, x }))
+  cars.forEach((c, i) => {
+    if (!c.finish) integrate(c, inputs[i], track, c === player ? assist : true, handling)
+  })
+  contacts(cars, track, previous)
+  // Count crossings only after the bumpers have separated.
+  cars.forEach((c, i) => {
+    if (!c.finish) finishStep(c, previous[i].s, track.length, laps)
+  })
 }
