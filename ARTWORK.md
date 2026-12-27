@@ -2,7 +2,7 @@
 
 I used the built-in OpenAI image generator for the menu photography, course previews, panoramas, vegetation and surface maps. The driving view renders original moving 3D models in WebGL 2. The car, its wheels and lights, the road, terrain, signs, guardrails and shadows all come from code in [src/render](src/render). The app icon and wordmark are original vectors.
 
-The game loads the local WebP assets in [public/art](public/art). The production conversion used Sharp for resizing and WebP compression. The previews are separate bands from one contact sheet. The four material maps come from the four quadrants of one atlas. Trees and shrubs preserve transparency.
+The game loads the local WebP assets in [public/art](public/art). The production conversion used Sharp for resizing and WebP compression. The first three previews are separate bands from one contact sheet. Hakone Rain and Harbor Drift each have a dedicated preview. The four material maps come from the four quadrants of one atlas. Trees and shrubs preserve transparency.
 
 The [Riviera Coast](public/riviera-race.jpg) and [Red Canyon](public/canyon-race.jpg) install previews are screenshots of the running game on GitHub Pages, resized and compressed for distribution.
 
@@ -10,7 +10,7 @@ The [Riviera Coast](public/riviera-race.jpg) and [Red Canyon](public/canyon-race
 
 ## Image generation inputs
 
-These are the original prompts. The two landscape variants referenced the Riviera cover. Each portrait referenced the landscape version of the same circuit.
+These are the original prompts. For the first three circuits, the landscape variants referenced the Riviera cover and the portraits referenced their matching landscapes. The Hakone and Harbor cover images for both orientations used the original Riviera car as a reference.
 
 ### [cover.webp](public/art/cover.webp)
 
@@ -88,4 +88,52 @@ Produce a VERTICAL portrait 4:5 format professional automotive action photograph
 
 ```text
 Produce a VERTICAL portrait 4:5 format professional automotive action photograph based on this scene, recomposed specifically for a phone. Keep exactly the same unbranded cobalt blue supercar, materials, twin metallic exhaust tips, large black rear wing, red LED taillights, black blank plate, glossy reflections. Maintain the same mood, lighting, color and speed as the original photo. Keep the beautiful Swiss alpine mountain pass surrounded by beautiful jagged snowy peaks as the backdrop. MOST IMPORTANT change framing to fit the ENTIRE car in this narrow frame, zoom out, show the landscape above it. A low rear three-quarter view from the left side: dynamic perspective, the car travels away towards a left bend, with only its rear and some of the left side visible. The supercar is center frame around 56 percent down from the top edge and about 87 percent of the total width of the image, with space left and right, no cropping. Keep top 25% dramatic sky, the road fills the lower third, bottom 21% dark motion blurred asphalt. Rich natural light, cinematic, moody high-end car photography, highly realistic. No text, letters, logos, other vehicles, people, UI or borders.
+```
+
+### [cover-hakone.webp](public/art/cover-hakone.webp)
+
+```text
+Create an original new photoreal cinematic racing game hero photograph in wide horizontal 16:9, full bleed. Use the supplied reference to match EXACTLY the unbranded electric cobalt blue GT coupe, rear wing, red light strips, dual round exhausts and rear three quarter camera view. Match the size and placement on the RIGHT and road curve. REPLACE the setting with HAKONE in Japan on a rainy stormy blue hour, tall dark green Japanese cedars on the right, overlapping mist-wreathed dark mountain layers, lake below on left. A vivid vermilion red steel arch bridge with a line of glowing golden street lights spans the road just ahead. Gorgeously realistic active rain falling in the light, beads on paint, fans of fine translucent white spray flying off each tire, thin bright streaks of red taillight reflection and amber streetlamp reflections in the rough glossy puddles across wet black asphalt with white edge lines. The blue bodywork should pop in sharp focus against this cool deep slate-blue and pine-green world. Luminous cloud breaks and rain haze, atmospheric depth. Keep left third understated for a future UI. Low close chase shot, slight shutter blur only on the road and spray at speed, AAA motorsport photography, high natural contrast. No writing, no watermark, no branding, no markings or text on plates, no UI, no other cars, no people.
+```
+
+### [hakone-card.webp](public/art/hakone-card.webp)
+
+```text
+Create one extremely wide, landscape 2.4:1 full-bleed AAA motorsport location photograph. The subject is an exciting winding wet race road in Hakone, Japan, crossing a beautiful VERMILION RED STEEL THROUGH-ARCH BRIDGE at blue hour in a rainstorm. Low drone shot looking down onto an elegant S-bend of dark glossy rain drenched asphalt with white dashed center lines and bright warm amber lamps reflecting in rich golden streaks in the wet road leading over the iconic red bridge at center-right. Frame the bridge prominently above center in the composition. Dense dark green Japanese cedar forest, layered misty blue mountains, silver rain and a lake far below, hints of a secluded lakeside village far away. Luminous cool mist and rain, contrasts of amber and red on deep green and slate blue. Powerful natural light and ultra-detailed photography. No cars, no people, no text, no border, no signage, no logos, no grid, no UI, no overlays.
+```
+
+### [hakone.webp](public/art/hakone.webp)
+
+```text
+An extremely wide 3:1 panoramic HDR landscape environment photograph, cloudy blue hour active rain in Hakone, Japan, as a distant background sky texture for a photorealistic driving game. The TOP HALF is all moody layered indigo slate-gray rain clouds, silvery luminous breaks casting beautiful shafts through haze. Horizontally level view across successive layers of distant mountain ridgelines covered with deep forest of Japanese cedar and cypress trees in cool deep pine greens, stretching left to right across the entire frame, undulating silhouettes at the halfway line, wisps and banks of white mist clinging to the hills and a beautiful distant glimmering mountain lake with a tiny cluster of warm village lights far below. Summits around mid-frame, distant vista, richly detailed realistic with natural scale, gorgeous atmospheric depth, dramatic yet serene. Everything is far away. No sun disk, no close foreground, no rain streaks or drops on lens, no city, no road or bridges, no vehicles, no large buildings, no people, no borders, no lettering or UI. Edges must blend into each other with even exposure for wrapping. Ultra-wide landscape 3:1 full canvas.
+```
+
+### [phone-hakone.webp](public/art/phone-hakone.webp)
+
+```text
+Portrait 4:5 vertical format full bleed photoreal original racing game photograph. Match the reference's unbranded cobalt blue GT coupe perfectly, its wing, slim red taillights, round twin exhausts, and its rear three quarter angle. Change setting to a rainstorm in Hakone Japan in blue hour light. Camera is SIGNIFICANTLY FARTHER BACK to show full car with space all around and much more scenery high above the car. Car should sit just right of center, about 62 percent of image width and in a narrow band between 50% and 72% of image height. Bottom 26% of photo is just wet black asphalt with taillight reflections and motion blur. Top half is soaring moody storm clouds above overlapping layers of misty forested mountains and a glimpse of lake on the left, tall Japanese dark green cedar trees to right. Vermilion red Japanese steel arch bridge with glowing amber street lamps spans the roadway ahead. Windblown realistic silvery rain catches light, red taillights and amber reflections stretching across the puddled road, glossy rain on the brilliant blue paintwork, fans of delicate spray from wheels. AAA racing photography, luminous cool slate blue rain light with warm accents, accurate detail, no text anywhere, no logos, no people, no other vehicles, no UI.
+```
+
+### [cover-harbor.webp](public/art/cover-harbor.webp)
+
+```text
+Make a wide 16:9 horizontal AAA racing cover image. IMPORTANT composition: keep the whole car on the RIGHT, center of car at x=70%, y=57%, spans right 60% of frame, huge and dynamic like the supplied image. Left 35% remains atmospheric space for future text. Use the exact unbranded electric cobalt blue winged GT coupe from the reference, satin black rear wing, red strip lights, dual round exhausts as seen from rear three quarters. New photorealistic action photograph of this car POWERSLIDING SIDEWAYS in a sweeping drift, back end swung toward the camera to the right, nose pointing leftward, countersteered, dramatic white tire smoke kicked up by rear wheels, paired sweeping curved black tire marks on dry slightly reflective asphalt. Singapore shipping port converted to a drift arena after dark. Cyan and pink-violet luminous trackside arrows, glowing towers across the harbor, silhouettes of dockside gantry cranes and stacks of dark teal and red shipping containers, floodlights, rich INKY PURPLE NIGHT SKY with peach-orange glow low at the horizon, bokeh and cinematic streaks of light. Dramatic magenta and electric cyan night reflections along the blue fender and soft billowing, backlit tire smoke. High-end racing game cover, AAA motorsport photography, fast motion only on environment, car extremely sharp. No words, no UI, no logos, no writing, no branding, no plate numbers, no other cars, no people.
+```
+
+### [harbor-card.webp](public/art/harbor-card.webp)
+
+```text
+One ultra-wide 2.4:1 horizontal location photograph for a racing game's track selection card. Cinematic drone shot looking diagonally down a WIDE dry black asphalt drift circuit in the heart of a Singapore container terminal converted to a motorsport arena. Distinctive linked S-shaped hairpin curves decorated with curving black rubber drift skid marks, glowing pink-magenta and electric cyan chevron signs along white concrete race track barriers, floodlights reflecting purple on stacked teal red and blue industrial shipping containers, silhouettes of a few giant dockside cranes, rich vivid indigo nighttime with a subtle peach sunset band on the horizon. Background of glittering contemporary Singapore city skyline towers across the harbor, very dramatic beautiful floodlit atmosphere at night. Feature the curves and light on the track and sense of place clearly. Professional event photography full bleed, high contrast. No cars, no people, no rain, no text, logos, UI or lettering.
+```
+
+### [harbor.webp](public/art/harbor.webp)
+
+```text
+Create one extremely wide panoramic environment background texture 3:1 aspect, full bleed long exposure night photography, cinematic Singapore city skyline from across a wide harbor. Top half is a breathtaking luminous DEEP INDIGO VIOLET EVENING SKY with a veil of haze and thin streaks of high clouds, a fiery coral sunset band at horizon. A continuous band of beautifully detailed Singapore city towers with purple and teal accents, illuminated skyscraper windows, few distant silhouettes of container cranes and one softly illuminated Ferris wheel. Strongest concentration of tall glittering towers in the center; right and left edges are similar low buildings and sky to wrap seamlessly. Base of buildings along horizontal line at 65% frame height, TOPS of tallest buildings reach approximately 30% frame height. Foreground lower third all dark water with soft, colorful elongated reflections. Distances from camera to buildings are 1-3 kilometers, natural proportions. No close foreground, no land near camera, no vehicles, no racetrack, no text, no logos. Authentic hyperreal, saturated, dynamic range, vibrant cinematic industrial neon harbor at night, not science fiction.
+```
+
+### [phone-harbor.webp](public/art/phone-harbor.webp)
+
+```text
+Make a vertical portrait 4:5 AAA racing game photograph. IMPORTANT composition: camera pulled back significantly further than the supplied reference to reveal much more SKY above the car. Place the entire car CENTERED at x=54%, y=62%, spanning 76% of width but NO MORE THAN 25% OF PHOTO HEIGHT. Leave bottom quarter as road with skid marks, upper half as purple night sky and city lights. Use the exact unbranded electric cobalt blue winged GT coupe from the reference, satin black rear wing, red strip lights, dual round exhausts as seen from rear three quarters. New photorealistic action photograph of this car POWERSLIDING SIDEWAYS in a sweeping drift, back end swung toward the camera to the right, nose pointing leftward, countersteered, dramatic white tire smoke kicked up by rear wheels, paired sweeping curved black tire marks on dry slightly reflective asphalt. Singapore shipping port converted to a drift arena after dark. Cyan and pink-violet luminous trackside arrows, glowing towers across the harbor, silhouettes of dockside gantry cranes and stacks of dark teal and red shipping containers, floodlights, rich INKY PURPLE NIGHT SKY with peach-orange glow low at the horizon, bokeh and cinematic streaks of light. Dramatic magenta and electric cyan night reflections along the blue fender and soft billowing, backlit tire smoke. High-end racing game cover, AAA motorsport photography, fast motion only on environment, car extremely sharp. No words, no UI, no logos, no writing, no branding, no plate numbers, no other cars, no people.
 ```

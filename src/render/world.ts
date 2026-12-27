@@ -5,6 +5,8 @@ import { landscape } from './terrain.ts'
 import { roadSurface } from './road.ts'
 import { fixtures } from './furniture.ts'
 import { carKit, vehicle } from './vehicle.ts'
+import { rainfall } from './rain.ts'
+import { reflection } from './reflection.ts'
 import { tireEffects } from './effects.ts'
 import { createMirror } from './mirror.ts'
 import { behind } from '../game/mirror.ts'
@@ -40,12 +42,25 @@ export async function createWorld(
   const center = new THREE.Vector3((b.east + b.west) * 0.5, 12, (b.north + b.south) * 0.5)
   scene.add(landscape(track, art, light, compact), fixtures(track, light))
   const shadow = bakeShadows(renderer, scene, light, center, compact)
-  scene.add(backdrop(light), roadSurface(track, art, light))
+  const road = roadSurface(track, art, light)
+  scene.add(backdrop(light), road)
+  const wet = track.info.id === 'hakone'
+  const rain = wet ? rainfall(track, light, compact) : null
+  if (rain) scene.add(rain.group)
   const closeKit = carKit(true),
     farKit = carKit(false)
   const player = vehicle(light, closeKit)
   const effects = tireEffects(track, compact)
   scene.add(player.group, effects.group)
+  const reflectionPass =
+    !compact && (wet || track.info.id === 'harbor')
+      ? reflection(renderer, scene, light, [
+          road,
+          effects.group,
+          scene.getObjectByName('ground')!,
+          ...(rain ? [rain.group] : []),
+        ])
+      : null
   const others: ReturnType<typeof vehicle>[] = []
   const target = new THREE.Vector3()
   const frame = canvas.parentElement?.querySelector<HTMLElement>('.rear-mirror')
@@ -83,6 +98,7 @@ export async function createWorld(
   // camera springs independent so the other cars never pull a view sideways.
   const springs: { bearing: number; smoothedX: number; roll: number }[] = []
   const local = new THREE.Vector3()
+  let paradeTime = 0
   function draw(
     c: Car,
     rivals: Car[],
@@ -93,6 +109,7 @@ export async function createWorld(
     noContact = false,
     photo?: PhotoView,
     tile?: Tile,
+    results = false,
   ) {
     if (!tile?.id) resize()
     if (tile) {
@@ -110,17 +127,34 @@ export async function createWorld(
     light.speed.value = c.speed
     light.signal.value = countdown
     const f = track.sample(c.s, c.x)
+    if (!tile?.id) paradeTime = results ? paradeTime + dt : 0
+    const portrait = clamp((1.25 - aspect) / 0.75)
+    // Frame the car beside the standings. Ease into a low tracking shot
+    // and keep the camera inside the rail as the road bends.
+    if (results) {
+      const drift = reduced ? 0 : Math.sin(paradeTime * 0.36)
+      const side = clamp(drift * 2.35, -track.info.width - c.x, track.info.width - c.x)
+      photo = {
+        back: 5.95 - 0.45 * Math.abs(drift) + portrait * 1.75,
+        side,
+        height: 1.67 + 0.44 * Math.cos(reduced ? 0 : paradeTime * 0.52) + f.bank * side,
+        target: 1.02,
+        fov: (aspect > 1 && (height < 560 || tile) ? 51 : 45) + portrait * 32,
+      }
+    }
     player.set(c, track)
-    effects.group.visible = !tile || tile.width * tile.height === 1
-    if (!photo && effects.group.visible) effects.update(c, dt, reduced)
+    effects.group.visible = !wet && (!tile || tile.width * tile.height === 1)
+    if ((!photo || results) && effects.group.visible) effects.update(c, dt, reduced)
     light.shadowCount.value = 0
-    const cast = (model: typeof player) => {
+    const cast = (model: typeof player, car: Car) => {
       const { position: p, rotation: r } = model.group
-      const shadow = light.silhouettes.value[light.shadowCount.value++]
+      const slot = light.shadowCount.value++
+      if (wet || track.info.id === 'harbor')
+        light.motion.value[slot].set(p.y, car.speed, car.braking ? 1 : 0, r.x)
+      const shadow = light.silhouettes.value[slot]
       shadow.set(p.x, p.z, Math.cos(r.y), -Math.sin(r.y))
     }
-    cast(player)
-    const portrait = clamp((1.25 - aspect) / 0.75)
+    cast(player, c)
     const hood = view === 'Hood' && !photo
     showing = !!frame && !tile && hood && countdown < 0 && behind(c, rivals, track.length, showing)
     player.group.visible = true
@@ -140,13 +174,13 @@ export async function createWorld(
     smoothedX = damp(smoothedX, c.x, 9, dt)
     const pitch = Math.atan(f.slope)
     const back = photo?.back ?? (hood ? -1.015 : (near ? 5.38 : 6.81) + portrait * 1.21 + fast * 0.53 * force)
-    const height = photo?.height ?? (hood ? 1.12 : (near ? 1.77 : 2.49) + portrait * 1.03 + fast * 0.17)
+    const cameraHeight = photo?.height ?? (hood ? 1.12 : (near ? 1.77 : 2.49) + portrait * 1.03 + fast * 0.17)
     const side = photo?.side ?? (hood ? 0 : (smoothedX - c.x) * 0.34)
     const cam = photo ? f.heading : hood ? f.heading + c.yaw + c.slip : bearing
     const crash = force * c.hit
     camera.position.set(
       f.x - Math.sin(cam) * back + Math.cos(cam) * side + crash * 0.075 * Math.cos(c.ticks * 2.3),
-      f.y + height - back * Math.sin(pitch) + crash * 0.049 * Math.cos(c.ticks * 3.8),
+      f.y + cameraHeight - back * Math.sin(pitch) + crash * 0.049 * Math.cos(c.ticks * 3.8),
       f.z + Math.cos(cam) * back + Math.sin(cam) * side,
     )
     roll = damp(roll, f.bank * 0.49 + c.roll * 0.025 * force, 7, dt)
@@ -174,7 +208,22 @@ export async function createWorld(
     camera.lookAt(target)
     if (!photo) camera.rotateZ(roll)
     camera.fov = photo?.fov ?? (hood ? 69 : near ? 53 : 56) + portrait * 19 + fast * 6 * force
-    camera.updateProjectionMatrix()
+    if (results) {
+      const vertical = aspect <= 1
+      const offset = reduced ? 1 : 1 - Math.exp(-paradeTime * 5)
+      const shift = height < 560 || tile ? 0.265 : Math.min(0.245, 0.404 / aspect)
+      camera.setViewOffset(
+        aspect,
+        1,
+        vertical ? 0 : -aspect * shift * offset,
+        vertical ? 0.3 * offset : 0,
+        aspect,
+        1,
+      )
+    } else {
+      if (camera.view?.enabled) camera.clearViewOffset()
+      camera.updateProjectionMatrix()
+    }
     for (let i = 0; i < Math.max(rivals.length, others.length); i++) {
       if (i === others.length) {
         const model = vehicle(light, farKit)
@@ -195,13 +244,19 @@ export async function createWorld(
         gap > (showing ? -92 : -6) && gap < 355 && opacity > 0.01 && (!rival.finish || gap > 6)
       if (model.group.visible) {
         model.set(rival, track, opacity)
-        if (gap < 84 && opacity > 0.65) cast(model)
+        if (gap < 84 && opacity > 0.65) cast(model, rival)
       }
     }
+    rain?.update(c, camera, reduced && (!photo || results), !!tile && tile.width * tile.height < 1)
+    light.reflecting.value = 0
+    if (reflectionPass && !tile && scale > 0.77) reflectionPass.render(camera, f)
     renderer.render(scene, camera)
     if (showing && frame) {
       mirror ??= createMirror(renderer, scene, track, frame, compact)
+      light.reflecting.value = 0
+      if (rain) rain.group.visible = false
       mirror.render(c, player.group)
+      if (rain) rain.group.visible = true
     } else mirror?.hide()
   }
   const project = (car: Car) => {
@@ -211,6 +266,8 @@ export async function createWorld(
   }
   function dispose() {
     mirror?.dispose()
+    light.reflection.value = null
+    reflectionPass?.dispose()
     const resources = new Set<{ dispose(): void }>([shadow])
     for (const map of Object.values(art)) if (map) resources.add(map)
     for (const kit of [closeKit, farKit]) for (const item of Object.values(kit)) resources.add(item)

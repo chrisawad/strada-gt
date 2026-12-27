@@ -3,6 +3,7 @@ import { publicCar } from '../cast/protocol.ts'
 import { clamp } from './math.ts'
 import {
   cloneCar,
+  Cooldown,
   drive,
   grid,
   hz,
@@ -18,6 +19,7 @@ import {
 } from './drive.ts'
 import { getTrack, type Track } from './tracks.ts'
 import { getGhost, saveResult, type Profile } from './profile.ts'
+import { DriftScore } from './drift.ts'
 import { Input } from './input.ts'
 import type { Sound } from './sound.ts'
 import type { PhotoView, World } from '../render/world.ts'
@@ -35,6 +37,7 @@ export type Reading = {
   split?: number
   remain: number
   labels: { name: string; x: number; y: number }[]
+  drift?: DriftScore['reading']
   record?: ReturnType<typeof saveResult>
 }
 type Hooks = {
@@ -64,12 +67,17 @@ export class Run {
   private lastReport = 0
   private lastTV = 0
   private tape: number[] = []
+  private drift?: DriftScore
   private ghost: ReturnType<typeof getGhost> = null
   private ghostAt: ReturnType<typeof replayClock> = null
   private outbox: number[] = []
   private coastUntil = 0
   private record?: ReturnType<typeof saveResult>
   private pausedAt = 0
+  private afterLine = new Cooldown()
+  private lastResults?: Car[]
+  private pendingTime = 0
+  holdCamera = false
   private canvas: HTMLCanvasElement
   constructor(canvas: HTMLCanvasElement, profile: Profile, audio: Sound, hooks: Hooks, session?: Session) {
     this.ctx = new AbortController()
@@ -79,6 +87,7 @@ export class Run {
     this.session = session
     this.settings = profile
     this.track = getTrack(profile.track)
+    if (profile.track === 'harbor') this.drift = new DriftScore()
     this.laps = profile.mode === 'Time trial' && !session ? 1 : profile.laps
     const state = session?.view.race
     if (session && state) {
@@ -119,7 +128,7 @@ export class Run {
       this.render(0)
       this.phase = this.session ? 'waiting' : 'countdown'
       this.report()
-      this.session?.command('ready')
+      if (this.session?.view.race?.stage === 'loading') this.session.command('ready')
       this.markAbsentTicks()
       this.prev = performance.now()
       this.raf = requestAnimationFrame(this.frame)
@@ -176,14 +185,22 @@ export class Run {
     this.raf = requestAnimationFrame(this.frame)
   }
   private render(dt: number) {
+    const finished = this.phase === 'finished'
+    const rolling = finished || this.others.some((c) => c.finish)
+    const visible = rolling
+      ? this.afterLine.advance([this.player, ...this.others], this.track, dt, !!this.lastResults)
+      : null
     this.world?.draw(
-      this.player,
-      this.others,
-      this.settings.camera,
+      visible ? visible[0] : this.player,
+      finished && this.ghost ? [] : visible ? visible.slice(1) : this.others,
+      finished ? 'Chase' : this.settings.camera,
       dt,
       this.count,
       this.settings.reduced,
-      !!(this.session || this.ghost),
+      !!(this.session || this.ghost || rolling),
+      undefined,
+      undefined,
+      finished,
     )
   }
   photo(view?: PhotoView) {
@@ -223,7 +240,7 @@ export class Run {
           ? 'loading'
           : this.phase === 'error'
             ? 'home'
-            : this.phase === 'finished' && !this.session
+            : this.phase === 'finished' && (!this.session || this.lastResults)
               ? 'results'
               : this.phase,
       count: this.count,
@@ -252,6 +269,7 @@ export class Run {
       car: cloneCar(c),
       count: this.count,
       record: this.record,
+      drift: this.drift?.reading,
       rivals: this.others.map(cloneCar),
       labels,
       split: this.ghostAt && c.s > 0 ? (c.finish || c.ticks * step) - this.ghostAt(c.s) : undefined,
@@ -262,10 +280,41 @@ export class Run {
           : 0,
     })
   }
+  // Keep unfinished opponents on the race clock. Once they cross, each
+  // gets its own rolling double. No more player inputs or record writes.
+  private resultsFrame(dt: number) {
+    const online = this.session
+    const race = online?.view.race
+    if (online && race && this.lastResults !== race.cars) {
+      this.lastResults = race.cars
+      this.player = cloneCar(race.cars[online.view.seat])
+      this.others = race.cars.filter((_, i) => i !== online.view.seat).map(cloneCar)
+      this.phase = 'finished'
+      this.input.enabled = false
+      this.input.clear()
+      this.sound.quiet()
+      this.report()
+    }
+    if (this.pack.length && this.others.some((o) => !o.finish)) {
+      this.pendingTime += dt
+      const pending = this.others.filter((o) => !o.finish).length
+      while (this.pendingTime >= step) {
+        stepPack(this.pack, this.player, neutral(), this.track, this.laps, true, this.settings.difficulty)
+        this.pendingTime -= step
+      }
+      if (this.others.filter((o) => !o.finish).length !== pending) this.report()
+    }
+    if (!this.holdCamera) this.render(dt)
+    this.raf = requestAnimationFrame(this.frame)
+  }
   private frame = (now: number) => {
     if (this.ctx.signal.aborted || this.phase === 'paused' || this.phase === 'error') return
     const dt = clamp((now - this.prev) / 1000, 0, 0.25)
     this.prev = now
+    if (this.session?.view.race?.stage === 'results' || (!this.session && this.phase === 'finished')) {
+      this.resultsFrame(dt)
+      return
+    }
     const controls = this.input.sample(this.settings, this.player.speed)
     if (!this.input.enabled && !this.session) return
     const online = this.session
@@ -316,6 +365,7 @@ export class Run {
         if (online) this.outbox.push(input === u ? bits : packInput(input))
         else if (this.tape.length < 54001) this.tape.push(bits)
       }
+      this.drift?.tick(c, this.track.info.width)
       const ghost = this.others[0]
       if (this.ghost && !ghost.finish && ghost.ticks < this.ghost.tape.length)
         drive(
@@ -333,23 +383,36 @@ export class Run {
     }
     if (!c.finish && !document.hidden) {
       const horn = u.horn ? 1 : (online?.hornVolume(c, this.track.length) ?? 0)
-      this.sound.tick(c, u.throttle, this.ghost ? [] : this.others, this.clock >= 0, horn)
+      this.sound.tick(
+        c,
+        u.throttle,
+        this.ghost ? [] : this.others,
+        this.clock >= 0,
+        horn,
+        this.track.info.id === 'hakone',
+      )
     }
-    this.render(dt)
-    if (c.finish && this.phase !== 'finished') {
+    const crossed = c.finish && this.phase !== 'finished'
+    if (crossed) {
       this.phase = 'finished'
       this.input.enabled = false
+      this.input.clear()
       this.sound.quiet()
       if (!online)
         this.record = saveResult(
           this.settings,
           c,
-          this.others.filter((o) => o.finish && o.finish < c.finish).length + 1,
+          this.ghost ? 1 : this.others.filter((o) => o.finish && o.finish < c.finish).length + 1,
           this.tape,
+          this.drift?.reading.points,
         )
       this.report()
     }
-    if (this.phase === 'finished' && !online) return
+    if (!this.holdCamera) this.render(dt)
+    if (crossed) {
+      this.raf = requestAnimationFrame(this.frame)
+      return
+    }
     // A TV needs a steadier feed than the phone's text and gauges. Sample
     // the current state at up to 20 Hz without driving React at that rate.
     const casting = television.connected()

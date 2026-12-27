@@ -18,6 +18,7 @@ import type { Session, RoomView, JoinRequest } from './online/session.ts'
 import './styles.css'
 import './panels.css'
 import './driving.css'
+import './results.css'
 
 function resumable() {
   const t = read(roomKey, true)
@@ -32,9 +33,21 @@ function resumable() {
   return null
 }
 
+function takeInvite() {
+  const url = new URL(location.href)
+  const code = readInviteCode(url)
+  if (!code) return ''
+  setInviteCode(url, null)
+  history.replaceState(history.state, '', url)
+  return code
+}
+
+// Clear the private link before the first paint, including the short period
+// when the two menu fonts are decoding.
+const initialInvite = takeInvite()
 function App() {
   const [settings, set] = useState(loadProfile)
-  const [invite, invitation] = useState(() => readInviteCode(new URL(location.href)) || '')
+  const [invite, invitation] = useState(initialInvite)
   const [panel, open] = useState<Panel>(invite ? 'online' : null)
   const [solo, soloRace] = useState(false)
   const [runNumber, restart] = useState(0)
@@ -60,12 +73,8 @@ function App() {
   }, [notice])
   useEffect(() => {
     const check = () => {
-      const url = new URL(location.href)
-      const code = readInviteCode(url)
-      if (!code) return
-      setInviteCode(url, null)
-      history.replaceState(history.state, '', url)
-      if (!live.current && !solo) {
+      const code = takeInvite()
+      if (code && !live.current && !solo) {
         invitation(code)
         open('online')
       }
@@ -75,7 +84,8 @@ function App() {
     return () => window.removeEventListener('hashchange', check)
   }, [solo])
   const racing =
-    room?.status === 'connected' && (room.race?.stage === 'loading' || room.race?.stage === 'racing')
+    room?.status === 'connected' &&
+    (room.race?.stage === 'loading' || room.race?.stage === 'racing' || room.race?.stage === 'results')
   const active = solo || racing
   const useMotion = settings.tilt && (active || panel === 'settings')
   useEffect(() => {
@@ -87,7 +97,7 @@ function App() {
     const cars = race?.cars.length ? race.cars : [makeCar(0, settings.name, settings.paint)]
     television.show({
       mode: race ? 'Multiplayer' : settings.mode,
-      stage: race ? (race.stage === 'results' ? 'results' : 'grid') : 'home',
+      stage: race ? 'grid' : 'home',
       track: race?.track || settings.track,
       units: settings.units,
       laps: race?.laps || (settings.mode === 'Time trial' ? 1 : settings.laps),
@@ -238,4 +248,12 @@ function App() {
     </div>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+// Both faces are embedded in the game stylesheet. Decode them before
+// measuring the first menu, so fallback glyph widths never move the grid.
+const mount = () => createRoot(document.getElementById('root')!).render(<App />)
+if (document.fonts) {
+  void Promise.allSettled([
+    document.fonts.load('italic 800 24px Barlow'),
+    document.fonts.load('600 16px Inter'),
+  ]).then(mount)
+} else mount()

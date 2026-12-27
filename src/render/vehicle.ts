@@ -34,6 +34,11 @@ vec3 surroundings(vec3 r){
   vec3 trees=sceneId==1 ? vec3(.34,.17,.095):vec3(.071,.09,.086);
   trees+=.028*sin(p.x*23.+11.*p.y)+.09*smoothstep(.096,.17,r.y);
   float horizon=smoothstep(wall-.013,wall+.015,r.y+leaves);
+  if(sceneId==4) {
+    vec3 neon=mix(vec3(.04,.73,1.),vec3(1.,.01,.45),smoothstep(-.25,.25,r.x));
+    float ribbon=exp(-abs(r.y-.06*sin(p.x*.34)) * 18.);
+    return col*(.63+.37*horizon) + neon*ribbon*(.6+.25*cos(p.y*.3));
+  }
   col=mix(trees,col,horizon);
   col=mix(col,vec3(.095,.096,.11),smoothstep(.01,.28,-r.y));
   col+=vec3(.44,.38,.29)*smoothstep(-.118,-.105,r.y)*(1.-smoothstep(-.10,-.075,r.y));
@@ -44,6 +49,15 @@ void main(){
   vec3 ray=normalize(d);
   vec3 n=normalize(N);
   if(dot(n,ray)>0.)n=-n;
+  if(sceneId==3 && (styleId<.5 || (styleId>1.5 && styleId<2.5)) && length(d)<12.){
+    // Beads are fixed to the body panels, rather than to the camera.
+    vec2 uv=(local.xz+local.y*vec2(.38,.81))*76.;
+    vec2 id=floor(uv);
+    vec2 spot=fract(sin(vec2(dot(id,vec2(31.4,73.7)),dot(id,vec2(441.,138.))))*857.34)*.6+.2;
+    vec2 radial=fract(uv)-spot;
+    float drop=1.-smoothstep(.05,.19,length(radial));
+    n=normalize(n+drop*vec3(radial.x,.02,radial.y)*3.5);
+  }
   float noV=max(dot(n,-ray),0.);
   float edge=pow(1.-noV,4.);
   vec3 r=reflect(ray,n);
@@ -66,6 +80,8 @@ void main(){
     vec3 glint=clearCoat*(.84+lit*.34)*coat;
     color=mix(base,glint,coat*.8)+glint*(1.-.77*coat)+highlight+lacquer*pow(spot,10.)*lit*.28;
     color*=1.-.11*exp(-abs(abs(local.x)-.51)*55.)*smoothstep(1.72,1.87,local.z)*(1.-smoothstep(2.02,2.12,local.z));
+    if(sceneId==3)color=mix(color,clearCoat,.15+.18*edge);
+    if(sceneId==4)color+=.26*clearCoat;
     color*=ao;
   }else if(styleId<1.5){
     color=albedo*diffuse(n,lit)+clearCoat*(.033+.22*edge)+highlight*.19;
@@ -208,7 +224,7 @@ export function vehicle(light: Lighting, kit: ReturnType<typeof carKit>) {
     suspension.position.y = bump * 0.17
     brake.value = c.braking ? 1 : 0
     fade.value = opacity
-    lamps.opacity = (c.braking ? 1 : 0.34) * opacity
+    lamps.opacity = (c.braking ? 1 : light.sceneId.value >= 3 ? 0.73 : 0.34) * opacity
     for (const w of wheels) {
       w.rotation.order = 'YXZ'
       w.rotation.y = w.position.z < 0 ? -c.steer * 0.23 + c.slip : 0

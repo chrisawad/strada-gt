@@ -44,6 +44,34 @@ body {
   padding: 6vmin 6vw;
   isolation: isolate;
 }
+.standby.results {
+  position: absolute;
+  inset: 0;
+}
+.results .drivers li span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.results .drivers li:first-child {
+  color: #15171a;
+  background: #ffdb24;
+}
+.results .drivers li:first-child b {
+  color: inherit;
+}
+@media (max-aspect-ratio: 1/1) {
+  .standby.results {
+    justify-content: flex-end;
+    padding-bottom: 4vmin;
+  }
+  .standby.results:before {
+    background: linear-gradient(0deg, #050a15fa, #090f19cf 38%, transparent 68%);
+  }
+  .results .word {
+    display: none;
+  }
+}
 .standby:before {
   content: '';
   position: absolute;

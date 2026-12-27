@@ -99,10 +99,19 @@ export function setupKey(profile: Profile) {
     profile.mode === 'Time trial' ? 'solo' : profile.difficulty + '-' + profile.laps,
   ].join('-')
 }
-export type RaceRecord = { time: number; lap: number; wins: number; races: number; place: number }
+export type RaceRecord = {
+  time: number
+  lap: number
+  wins: number
+  races: number
+  place: number
+  drift?: number
+}
 export function bestFor(key: string): RaceRecord | null {
   const b = read('best:' + key)
-  return b && [b.time, b.lap, b.wins, b.races, b.place].every((v) => Number.isFinite(v) && v >= 0) ? b : null
+  if (!b || ![b.time, b.lap, b.wins, b.races, b.place].every((v) => Number.isFinite(v) && v >= 0)) return null
+  if (!Number.isSafeInteger(b.drift) || b.drift < 0) delete b.drift
+  return b
 }
 export function getGhost(track: CircuitId) {
   const r = read('ghost:' + track)
@@ -117,7 +126,7 @@ export function getGhost(track: CircuitId) {
     return null
   return { tape: r.tape as number[], assist: r.assist as boolean, model: Number(r.model ?? 1) }
 }
-export function saveResult(p: Profile, c: Car, place: number, tape: number[]) {
+export function saveResult(p: Profile, c: Car, place: number, tape: number[], drift?: number) {
   const key = setupKey(p)
   const old = bestFor(key)
   const lap = Math.min(...c.laps.map((v, i) => v - (c.laps[i - 1] || 0)))
@@ -128,6 +137,7 @@ export function saveResult(p: Profile, c: Car, place: number, tape: number[]) {
     wins: (old?.wins || 0) + (place === 1 ? 1 : 0),
     races: (old?.races || 0) + 1,
     place: Math.min(old?.place ?? Infinity, place),
+    ...(drift !== undefined && { drift: Math.max(old?.drift || 0, drift) }),
   }
   const saved = write('best:' + key, data)
   if (saved && personalBest && p.mode === 'Time trial') {

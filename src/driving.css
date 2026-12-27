@@ -169,6 +169,51 @@
 .count {
   font: italic 800 clamp(42px, 4.21cqw, 85px) / 1 var(--display);
 }
+.drift-score {
+  position: absolute;
+  top: calc(var(--upper) + clamp(66px, 6.3cqw, 115px));
+  left: var(--edge);
+  display: flex;
+  align-items: center;
+  gap: 0.63em;
+  padding: 0.28em 0.62em;
+  border-left: 0.27em solid #60efff;
+  border-radius: 4px;
+  background: #090d1ddd;
+  font: 750 clamp(13px, 1.12cqw, 23px) / 1.15 var(--numbers);
+  font-variant-numeric: tabular-nums;
+}
+.drift-score.scoring {
+  border-color: #ff55c2;
+}
+.drift-score span {
+  text-transform: uppercase;
+  font: 800 0.75em var(--type);
+  letter-spacing: 0.13em;
+}
+.drift-score b {
+  color: #78fcff;
+}
+.drift-score strong {
+  color: var(--yellow);
+}
+.touch .drift-score ~ .minimap {
+  margin-top: clamp(21px, 1.5cqw, 38px);
+}
+@container race (max-aspect-ratio: 1.12) {
+  .drift-score {
+    top: calc(var(--upper) + clamp(51px, 15cqw, 82px));
+  }
+  .drift-score ~ .minimap {
+    margin-top: clamp(18px, 4cqw, 55px);
+  }
+}
+@container race (max-height: 520px) and (min-aspect-ratio: 1.121) {
+  .drift-score {
+    top: calc(var(--upper) + 13.8cqh);
+    font-size: 12px;
+  }
+}
 .status > div:first-child b,
 .status svg {
   color: var(--yellow);

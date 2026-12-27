@@ -1,6 +1,6 @@
 @font-face {
   font-family: Inter;
-  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?inline') format('woff2');
   font-weight: 100 900;
   font-display: swap;
 }
@@ -12,7 +12,8 @@
 }
 @font-face {
   font-family: Barlow;
-  src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-800-italic.woff2') format('woff2');
+  src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-800-italic.woff2?inline')
+    format('woff2');
   font-weight: 800;
   font-style: italic;
   font-display: swap;
@@ -226,6 +227,7 @@ button svg {
   stroke-width: 2;
 }
 .menu-icons {
+  position: relative;
   display: flex;
   align-items: center;
   gap: inherit;
@@ -252,6 +254,8 @@ button svg {
 }
 .update {
   color: var(--yellow);
+  position: absolute;
+  inset: calc(100% + 8px) 0 auto auto;
 }
 .selection {
   margin-block-start: auto;
@@ -318,6 +322,26 @@ button svg {
   inset: 0 55% 46% 0;
   background: radial-gradient(white 0.4px, #173873 0.56px) 0 0/2.5px 2.5px;
 }
+.flag.sg {
+  background: linear-gradient(#eb344d 50%, white 50%);
+}
+.flag.sg i {
+  position: absolute;
+  inset: 6% auto auto 14%;
+  height: 38%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: -0.12em 0 white;
+  background:
+    radial-gradient(circle at 50% 19%, white 8%, transparent 14%),
+    radial-gradient(circle at 80% 41%, white 8%, transparent 14%),
+    radial-gradient(circle at 69% 77%, white 8%, transparent 14%),
+    radial-gradient(circle at 31% 77%, white 8%, transparent 14%),
+    radial-gradient(circle at 20% 41%, white 8%, transparent 14%);
+}
+.flag.jp {
+  background: radial-gradient(circle, #bd0032 33%, white 36%);
+}
 .flag.ch {
   background: #ec2835;
 }
@@ -379,15 +403,17 @@ button svg {
   gap: clamp(24px, 4vw, 96px);
 }
 .courses {
-  gap: clamp(11px, 1.2vw, 28px);
-  flex: 1 1 auto;
+  gap: clamp(6px, 1vw, 22px);
+  flex: 1 1 0;
+  min-width: 0;
   padding-inline: 0.54vw;
 }
 .course {
   --edge: 1px;
   position: relative;
   isolation: isolate;
-  inline-size: 32%;
+  flex: 1 1 0;
+  min-inline-size: 0;
   max-inline-size: calc(var(--h) * 1.99);
   block-size: var(--h);
   border-radius: var(--radius);
@@ -422,7 +448,8 @@ button svg {
 .number {
   position: absolute;
   inset: 0.32em auto auto 0.57em;
-  font: 800 clamp(15px, 1.24vw, 24px) var(--numbers);
+  font: 800 clamp(15px, 1.24vw, 24px) / 1.3 var(--type);
+  font-variant-numeric: tabular-nums;
   color: white;
   text-shadow: 0 1px 4px #0009;
 }
@@ -509,7 +536,7 @@ button svg {
   }
   .course:hover {
     filter: brightness(1.15);
-    transform: skewX(-8deg) translateY(-4px);
+    box-shadow: 0 0 0 2px #ffffff80;
   }
   .go:hover,
   .primary:not(:disabled):hover {
@@ -584,7 +611,6 @@ button svg {
   }
   .course {
     max-inline-size: none;
-    inline-size: 32%;
   }
   .start-actions {
     gap: 3vw;
@@ -689,10 +715,6 @@ button svg {
   .share svg {
     width: 16px;
   }
-  .update {
-    position: absolute;
-    inset: calc(var(--top) + 54px) var(--right) auto auto;
-  }
 }
 @media (max-width: 640px) and (max-aspect-ratio: 1.12) {
   :root {
@@ -773,7 +795,7 @@ button svg {
     font-size: 13px;
   }
   .courses {
-    gap: 3vw;
+    gap: 2.15vw;
   }
   .course[aria-pressed='true'] {
     --edge: 2px;
@@ -825,24 +847,22 @@ button svg {
     font-size: 13px;
     margin: 0;
   }
-  .update {
-    position: absolute;
-    inset: calc(var(--top) + 54px) var(--right) auto auto;
-  }
 }
-@media (max-width: 500px) {
-  .top-bar:has(.install-now) .wordmark {
+/* Keep Share and the tools anchored while the browser checks installation.
+   On narrow screens use a second row even if Install is already hidden. */
+@media (max-width: 544px), (max-width: 724px) and (max-aspect-ratio: 1.28) {
+  .top-bar .wordmark {
     inline-size: min(41vw, 192px);
   }
-  .menu-tools:has(.install-now) {
+  .menu-tools {
     position: relative;
   }
-  .menu-tools:has(.install-now) .menu-icons {
+  .menu-tools .menu-icons {
     position: absolute;
     right: 0;
     top: calc(100% + 6px);
   }
-  .menu-tools:has(.install-now) .update {
+  .menu-tools .update {
     position: static;
   }
 }
@@ -930,6 +950,33 @@ button svg {
   }
   .cover img {
     block-size: 60%;
+  }
+}
+@media (max-width: 610px) and (min-aspect-ratio: 1.121) {
+  .launch {
+    gap: 2.1vw;
+  }
+  .courses,
+  .start-actions {
+    gap: 6px;
+  }
+  .race-button {
+    padding-inline: 0.48em;
+    gap: 0.35em;
+  }
+  .number {
+    inset-inline-start: 5px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 536px) and (min-aspect-ratio: 1.121) {
+  .race-button svg {
+    display: none;
+  }
+  .race-button {
+    font-size: clamp(14px, 3.2vw, 16px);
+    padding-inline: 0.45em;
+    letter-spacing: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {

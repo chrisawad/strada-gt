@@ -7,6 +7,8 @@ const skies = {
   riviera: [0.408, 0.368, 0.78, -0.433, 0.075, 0xf5ccae, 0x89909f, 0xffb975],
   canyon: [0.555, 0.486, 0.854, 0.96, 0.67, 0xe3c3ad, 0x998699, 0xffd5a7],
   alpine: [0.824, 0.528, 0.891, -1.5, 0.92, 0xb7d4ed, 0x7d96ad, 0xfff9ea],
+  harbor: [0.474, 0.398, 0.8, -1.1, 0.89, 0x534065, 0x7e76a5, 0x7776ae],
+  hakone: [0.5, 0.462, 0.84, -0.42, 0.76, 0x869eae, 0x8091a3, 0x596472],
 }
 
 export function setupLight(id: CircuitId, art: Art) {
@@ -19,7 +21,7 @@ export function setupLight(id: CircuitId, art: Art) {
     hazeColor: { value: numeral(haze) },
     fillLight: { value: numeral(ambient) },
     sunColor: { value: numeral(sunlight) },
-    sceneId: { value: id === 'riviera' ? 0 : id === 'canyon' ? 1 : 2 },
+    sceneId: { value: { riviera: 0, canyon: 1, alpine: 2, hakone: 3, harbor: 4 }[id] },
     shadowTex: { value: null as THREE.DepthTexture | null },
     shadowMatrix: { value: new THREE.Matrix4() },
     shadowPixel: { value: new THREE.Vector2() },
@@ -27,6 +29,11 @@ export function setupLight(id: CircuitId, art: Art) {
     speed: { value: 0 },
     silhouettes: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
     shadowCount: { value: 0 },
+    motion: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
+    lamps: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
+    reflecting: { value: 0 },
+    reflection: { value: null as THREE.Texture | null },
+    reflectionMatrix: { value: new THREE.Matrix4() },
     signal: { value: -1 },
     clock: { value: 0 },
   }
@@ -52,13 +59,18 @@ vec3 sky(vec3 ray){
   // An angular wrap must not select the lowest mip across a one-pixel seam.
   vec3 c=textureLod(panorama,vec2(u*.945,v),0.).rgb;
   if(u<.058) c=mix(textureLod(panorama,vec2(.945+u*.945,v),0.).rgb,c,smoothstep(0.,.058,u));
+  if(sceneId==4) return mix(c,vec3(.053,.035,.15),smoothstep(.88,1.06,skyUV.y+elevation*skyUV.z));
   if(sceneId!=0){
     c=mix(c,hazeColor,.205*(1.-smoothstep(.025,.39,elevation)));
-    c=mix(c,vec3(.075,.31,.56),smoothstep(.91,1.14,skyUV.y+elevation*skyUV.z));
+    c=mix(c,sceneId==3?vec3(.15,.21,.28):vec3(.075,.31,.56),smoothstep(.91,1.14,skyUV.y+elevation*skyUV.z));
   }
   return c;
 }
 vec3 atmosphere(vec3 color,vec3 ray,float dist) {
+  if(sceneId==3){
+    float rainHaze=1.-exp(-max(0.,dist-7.)*.0062);
+    return mix(color,hazeColor,rainHaze*.94);
+  }
   float mist=1.-exp(-max(0.,dist-14.)*.00165);
   float flare=pow(max(0.,dot(ray,sunDir)),9.);
   vec3 result=mix(color,hazeColor,mist*.86);
@@ -109,7 +121,7 @@ export function backdrop(light: Lighting) {
     varying vec3 ray;
     void main() {
       gl_Position=vec4(position.xy,.9999,1.);
-      ray=vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.)*mat3(viewMatrix);
+      ray=vec3((position.x+projectionMatrix[2][0])/projectionMatrix[0][0],(position.y+projectionMatrix[2][1])/projectionMatrix[1][1],-1.)*mat3(viewMatrix);
     }`,
     fragmentShader:
       environment +
@@ -131,7 +143,7 @@ export function backdrop(light: Lighting) {
         c=mix(c,c*vec3(.91,.965,1.)+vec3(.0,.006,.038),horizon);
         c+=vec3(1.,.76,.4)*(.08*pow(glow,95.)+.25*pow(glow,3100.)+.68*pow(glow,15000.));
       }
-      else c+=sunColor*(.35*pow(glow,24.)+.75*pow(glow,550.));
+      else if(sceneId<3)c+=sunColor*(.35*pow(glow,24.)+.75*pow(glow,550.));
       gl_FragColor=vec4(c,1.);
     }`,
   })

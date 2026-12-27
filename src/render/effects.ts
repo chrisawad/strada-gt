@@ -37,6 +37,7 @@ export function tireEffects(track: Track, compact: boolean) {
   marks.renderOrder = -6
   group.add(marks)
 
+  const harbor = track.info.id === 'harbor'
   const count = compact ? 32 : 76
   const particles = new THREE.InstancedBufferGeometry()
   const square = new THREE.PlaneGeometry(1, 1)
@@ -55,6 +56,7 @@ export function tireEffects(track: Track, compact: boolean) {
   const plume = new THREE.Mesh(
     particles,
     new THREE.ShaderMaterial({
+      defines: harbor ? { HARBOR: 1 } : {},
       transparent: true,
       depthWrite: false,
       uniforms: { time },
@@ -71,13 +73,25 @@ export function tireEffects(track: Track, compact: boolean) {
         float angle=center.w*11.+age;
         mat2 spin=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
         st=spin*(uv-.5);
-        mv.xy+=position.xy*(.44+age*2.6);
+        #ifdef HARBOR
+          // Warm from the stop lamps at the tire, cool in the harbor lights.
+          color=mix(vec3(1.,.52,.51),vec3(.79,.78,.93),smoothstep(.0,.08,age));
+          strength*=smoothstep(.65,2.3,-mv.z);
+          mv.y+=age*1.48;
+          mv.xy+=position.xy*(.84+age*12.);
+        #else
+          mv.xy+=position.xy*(.44+age*2.6);
+        #endif
         gl_Position=projectionMatrix*mv;
       }`,
       fragmentShader: `
       varying vec2 st;varying float strength;varying vec3 color;
       void main(){
         float noise=.077*sin(18.*st.x+sin(11.*st.y))*cos(13.*st.y+.33);
+        #ifdef HARBOR
+          noise+=.13*sin(31.*st.y+cos(st.x*24.))*cos(22.*st.x+2.1);
+          noise+=.06*cos(st.y*59.-st.x*34.);
+        #endif
         float a=1.-smoothstep(.01,.5,length(st)*(1.+noise));
         gl_FragColor=vec4(color,a*strength);
       }
@@ -98,17 +112,27 @@ export function tireEffects(track: Track, compact: boolean) {
   const current = new THREE.Vector3()
   const rng = random(788605)
   const active = track.info.id === 'canyon'
+  const spacing = compact ? 0.74 : 0.46
+  let remainder = 0
   function update(c: Car, dt: number, reduced: boolean) {
     time.value += dt
     remaining -= dt
     const drift = clamp((c.skid - 0.23) * 1.5)
     const dirt = clamp((Math.abs(c.x) - track.info.width + 0.07) * 2) * clamp(c.speed / 21)
-    const opacity = drift * 0.27 + dirt * 0.27
+    const opacity = drift * (harbor ? (compact ? 0.56 : 0.4) : 0.27) + dirt * 0.27
     const moving = c.speed > 6 && dt > 0 && (drift > 0.065 || dirt > 0.01)
     if (moving) {
       const gap = c.s - lastS
       const ink = started && gap > 0.05 && gap < 6.5
-      const smoke = !reduced && time.value - lastPuff > (compact ? 0.086 : 0.043)
+      // Sample both tire paths by distance. At 40 m/s a single frame can
+      // span several tire widths, leaving isolated dots in a long slide.
+      const trail = harbor && ink
+      if (!trail) remainder = 0
+      const smoke = reduced
+        ? 0
+        : trail
+          ? Math.floor((gap + remainder) / spacing)
+          : Number(harbor || time.value - lastPuff > (compact ? 0.086 : 0.043))
       const yaw = c.yaw + c.slip
       for (let wheel = 0; wheel < 2; wheel++) {
         const side = wheel ? 1 : -1
@@ -130,8 +154,16 @@ export function tireEffects(track: Track, compact: boolean) {
           index = (index + 1) % max
           path.needsUpdate = stamps.needsUpdate = true
         }
-        if (smoke) {
-          center.setXYZW(puff, f.x, f.y + 0.214, f.z, time.value)
+        for (let n = 0; n < smoke; n++) {
+          const t = trail ? ((n + 1) * spacing - remainder) / gap : 1
+          const last = previous[wheel]
+          center.setXYZW(
+            puff,
+            last.x + (f.x - last.x) * t,
+            last.y + (current.y - last.y) * t + 0.2,
+            last.z + (f.z - last.z) * t,
+            time.value - dt * (1 - t),
+          )
           flow.setXYZW(
             puff,
             (rng() - 0.5) * 1.5,
@@ -144,6 +176,7 @@ export function tireEffects(track: Track, compact: boolean) {
         }
         previous[wheel].copy(current)
       }
+      if (trail && !reduced) remainder += gap - smoke * spacing
       lastS = c.s
       remaining = 7
       if (smoke) lastPuff = time.value

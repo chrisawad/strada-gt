@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import {
   Check,
+  CloudRain,
+  MoonStar,
   Download,
   Flag,
   Gauge,
@@ -67,7 +69,7 @@ export function Home({
   const [switching, setSwitching] = useState(false)
   const track = getTrack(p.track)
   const c = track.info
-  const Weather = c.id === 'riviera' ? Sunset : c.id === 'alpine' ? Sunrise : Sun
+  const Weather = { riviera: Sunset, alpine: Sunrise, canyon: Sun, hakone: CloudRain, harbor: MoonStar }[c.id]
   const time = p.mode === 'Time trial'
   const distance = (track.length * (p.units === 'mph' ? 0.000621371 : 0.001)).toFixed(2)
   function pick(id: CircuitId) {
@@ -86,7 +88,8 @@ export function Home({
       if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
         event.preventDefault()
         const i = circuits.indexOf(c)
-        const id = circuits[(i + (event.key === 'ArrowRight' ? 1 : 2)) % 3].id
+        const offset = event.key === 'ArrowRight' ? 1 : -1
+        const id = circuits[(i + offset + circuits.length) % circuits.length].id
         pick(id)
         if (document.activeElement?.classList.contains('course'))
           document.getElementById('track-' + id)?.focus()

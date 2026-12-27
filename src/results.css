@@ -1,0 +1,264 @@
+/* Leave the racing surface visible. The chase camera frames the car in
+   the open part of the screen, even when coming out of the hood view. */
+dialog.finish {
+  --rim: clamp(16px, 4vw, 96px);
+  --row: clamp(30px, 6.25dvh, 60px);
+  --space: clamp(10px, 2.4dvh, 26px);
+  inset: 0;
+  margin: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: linear-gradient(90deg, #050912f5, #060b15c7 31%, #070e1800 67%);
+  padding: max(14px, env(safe-area-inset-top)) max(var(--rim), env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom)) max(var(--rim), env(safe-area-inset-left));
+  font-variant-numeric: tabular-nums;
+}
+dialog.finish[open] {
+  display: flex;
+}
+dialog.finish::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+.classification {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  margin-block: auto;
+  inline-size: clamp(310px, 39vw, 620px);
+  gap: var(--space);
+}
+.finish-track,
+.finish-tools,
+.finish-details,
+.finish-details strong,
+.classification footer,
+.lap-results {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+}
+.finish-track {
+  font: 700 clamp(12px, 1.15vw, 18px) / 1.3 var(--numbers);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+.finish-track i {
+  width: 2px;
+  height: 1em;
+  transform: skewX(-16deg);
+  background: var(--yellow);
+}
+.classification h1 {
+  outline: none;
+  margin-block-start: 0.13em;
+  font: italic 800 clamp(42px, min(6.4vw, 10dvh), 106px) / 0.99 var(--display);
+  text-transform: uppercase;
+  letter-spacing: -0.012em;
+  text-shadow: 0 3px 16px #0007;
+}
+.finish .roster ol {
+  display: grid;
+  gap: 3px;
+  list-style: none;
+}
+.finish .roster li {
+  gap: 0.56em;
+  padding: 0.15em 0.85em;
+  min-block-size: var(--row);
+  font-size: clamp(14px, min(1.5vw, 2.53dvh), 22px);
+  line-height: 1.18;
+  background: linear-gradient(100deg, #242c3ae8, #0c121eee);
+  border: 1px solid #ffffff12;
+  border-radius: 5px;
+}
+.finish .roster li.self {
+  color: #121621;
+  background: var(--yellow);
+}
+.finish .roster li.self i {
+  outline-color: #12162199;
+}
+.finish .roster li b {
+  font: italic 800 1.24em/1 var(--display);
+  min-inline-size: 1.22em;
+}
+.finish .roster li strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.finish .roster li i {
+  width: 0.38em;
+  height: 1.07em;
+  border-radius: 1px;
+  outline: 1px solid #0002;
+}
+.finish .roster li small {
+  font: 850 0.6em/1.3 var(--type);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 0 0.35em;
+}
+.finish .roster li span {
+  font: 650 0.96em/1 var(--numbers);
+  color: inherit;
+  margin-inline-start: auto;
+}
+.finish-details {
+  flex-wrap: wrap;
+  gap: 0.55em 1.1em;
+  font-size: clamp(13px, min(1.25vw, 2.05dvh), 19px);
+  font-weight: 550;
+  text-shadow: 0 1px 5px #000;
+}
+.finish-details:empty {
+  display: none;
+}
+.finish-details strong {
+  color: var(--yellow);
+  gap: 0.36em;
+}
+.finish-details svg {
+  width: 1.1em;
+  height: 1.1em;
+}
+.finish-details b {
+  font-family: var(--numbers);
+}
+.lap-results {
+  width: 100%;
+  justify-content: space-between;
+  font-size: 0.93em;
+}
+.trial-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25em 0.75em;
+  font: 750 clamp(15px, 1.5vw, 24px) / 1 var(--numbers);
+}
+.trial-result strong {
+  font-size: 3em;
+  color: var(--yellow);
+}
+.classification footer button {
+  width: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  gap: 0.5em;
+  padding: 0.5em 0.65em;
+  font-size: clamp(14px, 1.25vw, 19px);
+}
+.classification footer .secondary {
+  background: #191f2de6;
+}
+.finish-tools {
+  position: absolute;
+  top: var(--top);
+  right: var(--right);
+}
+.finish-tools > button {
+  --size: 44px;
+  background: #050b16a6;
+}
+@container race (aspect-ratio <= 1) {
+  dialog.finish {
+    --row: clamp(28px, 5dvh, 54px);
+    --space: clamp(9px, 1.7dvh, 20px);
+    padding-block-start: 34dvh;
+    padding-block-end: max(3dvh, env(safe-area-inset-bottom));
+    background: linear-gradient(0deg, #060b16, #080e19ed 35%, #080e19a1 51%, transparent 68%);
+  }
+  .classification {
+    margin-inline: auto;
+    width: min(100%, 580px);
+    margin-block-end: 0;
+  }
+  .classification h1 {
+    font-size: clamp(35px, min(10vw, 6dvh), 78px);
+  }
+  .finish-details {
+    font-size: clamp(12px, 2vw, 17px);
+  }
+}
+@container race (height < 560px) and (aspect-ratio > 1) {
+  dialog.finish {
+    --rim: 3vw;
+    --row: clamp(22px, 7.45dvh, 36px);
+    --space: clamp(5px, 1.7dvh, 11px);
+    padding-block: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-bottom));
+  }
+  .classification {
+    width: min(49vw, 400px);
+  }
+  .classification h1 {
+    font-size: clamp(26px, 8.6dvh, 42px);
+    margin-block-start: 0.04em;
+  }
+  .finish-track {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+  }
+  .finish .roster ol {
+    gap: 2px;
+  }
+  .finish .roster li {
+    font-size: clamp(12px, 3.6dvh, 16px);
+    padding: 0 0.55em;
+    border-radius: 3px;
+  }
+  .finish-details {
+    gap: 0.23em 0.8em;
+    font-size: clamp(11px, 2.95dvh, 14px);
+  }
+  .lap-results span {
+    display: grid;
+  }
+  .classification footer button {
+    min-height: 42px;
+    padding: 0.3em;
+    height: auto;
+    font-size: 13px;
+  }
+  .trial-result strong {
+    font-size: 2.5em;
+  }
+}
+/* Keep all three splits, the previous time and both personal bests on
+   screen together, including when browser controls reduce the height. */
+@container race (height < 354px) and (aspect-ratio > 1) {
+  dialog.finish {
+    --space: 4px;
+    --row: clamp(18px, 6.6dvh, 23px);
+  }
+  .classification h1 {
+    font-size: clamp(23px, 8dvh, 28px);
+  }
+  .finish .roster ol {
+    gap: 1px;
+  }
+  .finish-details {
+    line-height: 1.12;
+    gap: 0.2em 0.6em;
+  }
+}
+@container race (height < 620px) and (aspect-ratio <= 1) {
+  dialog.finish {
+    --row: clamp(23px, 4.4dvh, 27px);
+    --space: 7px;
+    padding-block-start: 32dvh;
+    padding-block-end: max(2dvh, env(safe-area-inset-bottom));
+  }
+  .finish-details {
+    gap: 0.4em 0.75em;
+  }
+}

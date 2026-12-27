@@ -1,4 +1,4 @@
-import { paints, rankCars, type Car } from '../game/drive.ts'
+import { Cooldown, paints, rankCars, type Car } from '../game/drive.ts'
 import { formatClock, clamp } from '../game/math.ts'
 import { getTrack } from '../game/tracks.ts'
 import { createWorld, type Tile, type World } from '../render/world.ts'
@@ -21,7 +21,7 @@ function logo() {
 function cover(id: string) {
   return 'url("./art/cover' + (id === 'riviera' ? '' : '-' + id) + '.webp")'
 }
-const menuStage = (v: Frame) => ['home', 'grid', 'results'].includes(v.stage)
+const menuStage = (v: Frame) => ['home', 'grid'].includes(v.stage)
 const update = (el: HTMLElement, value: string) => {
   if (el.textContent !== value) el.textContent = value
 }
@@ -58,6 +58,10 @@ export class Television {
   private playback = new RacePlayback()
   private performance = new TVPerformance()
   private current: Car[] = []
+  private cooldown = new Cooldown()
+  private results?: HTMLElement
+  private focus = 0
+  private sceneTime = 0
   private key = ''
   private schedule = 0
   private timeout = 0
@@ -86,7 +90,10 @@ export class Television {
     this.canvas = undefined
     this.layers = []
     this.cells = []
-    this.prev = this.hud = 0
+    this.cooldown = new Cooldown()
+    this.results = undefined
+    this.focus = 0
+    this.prev = this.hud = this.sceneTime = 0
     this.performance.reset()
     cancelAnimationFrame(this.schedule)
     delete this.root.dataset.view
@@ -107,7 +114,10 @@ export class Television {
   }
   receive = (incoming: unknown) => {
     if (!validFrame(incoming) || (this.latest && incoming.revision <= this.latest.revision)) return
+    const previous = this.latest
     const v = (this.latest = incoming)
+    const resultsChanged = (v.stage === 'results') !== (previous?.stage === 'results')
+    if (previous?.stage === 'results' && resultsChanged) this.cooldown = new Cooldown()
     prepareCars()
     const now = performance.now()
     const changed =
@@ -140,16 +150,21 @@ export class Television {
       this.playback.push(v, now)
       this.performance.receive()
       // Keep the loaded track and GPU context when seats are compacted.
-      if (changed && this.canvas) this.layout()
+      if (this.canvas && (changed || resultsChanged)) this.layout()
+      else if (this.results && previous && v.cars.some((c, i) => c.finish !== previous.cars[i].finish))
+        this.standings(v, this.results)
     }
   }
-  private standings(v: Frame) {
-    this.root.className = 'standby'
-    this.root.style.backgroundImage = cover(v.track)
+  private standings(v: Frame, panel = this.root) {
+    panel.textContent = ''
+    if (panel === this.root) {
+      panel.className = 'standby'
+      panel.style.backgroundImage = cover(v.track)
+    }
     const track = getTrack(v.track).info
     const text = v.stage === 'results' ? 'Race results' : v.stage === 'grid' ? 'Starting grid' : track.name
-    this.root.append(logo(), tag('h1', '', text))
-    this.root.append(
+    panel.append(logo(), tag('h1', '', text))
+    panel.append(
       tag(
         'p',
         'event',
@@ -157,7 +172,7 @@ export class Television {
       ),
     )
     if (v.stage === 'home') {
-      this.root.append(
+      panel.append(
         tag(
           'p',
           'start-hint',
@@ -167,16 +182,20 @@ export class Television {
       return
     }
     const list = tag('ol', 'drivers')
-    const cars = this.current.slice()
-    if (v.stage === 'results') cars.sort(rankCars)
+    const cars = this.current.slice(0, v.mode === 'Time trial' ? 1 : undefined)
+    if (v.stage === 'results') {
+      cars.sort(rankCars)
+      this.focus = v.mode === 'Multiplayer' ? this.current.indexOf(cars[0]) : 0
+    }
     cars.forEach((c, i) => {
       const row = tag('li', '')
       row.style.borderColor = paints[c.paint]
       row.append(tag('b', '', String(i + 1)), tag('span', '', c.name))
-      if (v.stage === 'results') row.append(tag('strong', '', c.finish ? formatClock(c.finish) : 'DNF'))
+      if (v.stage === 'results')
+        row.append(tag('strong', '', c.finish ? formatClock(c.finish) : v.mode === 'Race' ? 'Racing' : 'DNF'))
       list.append(row)
     })
-    this.root.append(list)
+    panel.append(list)
   }
   private async load(v: Frame) {
     const abort = (this.signal = new AbortController())
@@ -269,6 +288,20 @@ export class Television {
     for (const l of this.layers) l.box.remove()
     this.width = innerWidth
     this.height = innerHeight
+    this.results?.remove()
+    this.results = undefined
+    this.focus = 0
+    if (this.latest?.stage === 'results') {
+      this.layers = []
+      this.cells = splitGrid(1, false)
+      this.root.dataset.seats = '1'
+      this.root.dataset.view = this.world ? '3d' : 'light'
+      this.results = tag('section', 'standby results')
+      this.root.append(this.results)
+      this.standings(this.latest, this.results)
+      this.sizeCanvas()
+      return
+    }
     this.cells = splitGrid(
       this.latest?.mode === 'Multiplayer' ? this.current.length : 1,
       this.height > this.width,
@@ -313,22 +346,40 @@ export class Television {
     this.prev = now
     if (innerWidth !== this.width || innerHeight !== this.height) this.layout()
     const track = getTrack(v.track)
+    if (!still) this.sceneTime += dt
     this.playback.draw(now, track)
-    const drawn = this.playback.cars
+    const results = v.stage === 'results'
+    const cars = this.playback.cars
+    const drawn =
+      results || cars.some((c) => c.finish)
+        ? this.cooldown.advance(cars, track, still ? 0 : dt, results)
+        : cars
     const hud = !this.hud || now - this.hud >= 80
     if (hud) this.hud = now
     for (const cell of this.cells) {
-      const c = drawn[cell.id]
-      const rivals = drawn.filter((o) => o !== c)
+      const seat = results ? this.focus : cell.id
+      const c = drawn[seat]
+      const rivals = results && v.mode === 'Time trial' ? [] : drawn.filter((o) => o !== c)
       if (this.world)
-        this.world.draw(c, rivals, 'Chase', dt, v.count, false, v.mode !== 'Race', undefined, cell)
-      else this.flat?.(c, rivals, cell)
-      if (!hud) continue
+        this.world.draw(
+          c,
+          rivals,
+          'Chase',
+          dt,
+          results ? -1 : v.count,
+          false,
+          v.mode !== 'Race' || cars !== drawn,
+          undefined,
+          cell,
+          results,
+        )
+      else this.flat?.(c, rivals, cell, results, this.sceneTime)
+      if (results || !hud) continue
       const el = this.layers[cell.id]
       const place = 1 + this.current.filter((other) => rankCars(other, this.current[cell.id]) < 0).length
       update(el.position, v.mode === 'Time trial' ? 'TT' : place + '/' + this.current.length)
       update(el.speed, Math.round(c.speed * (v.units === 'mph' ? 2.236936 : 3.6)) + ' ' + v.units)
-      update(el.timer, formatClock(c.finish || this.playback.time))
+      update(el.timer, formatClock(cars[seat].finish || this.playback.time))
       const completed = Math.floor(this.current[cell.id].s / track.length)
       update(el.lap, 'Lap ' + clamp(1 + completed, 1, v.laps) + ' / ' + v.laps)
       update(
@@ -337,7 +388,7 @@ export class Television {
           ? 'Get ready'
           : v.stage === 'paused'
             ? 'Paused'
-            : c.finish
+            : cars[seat].finish
               ? 'Finish'
               : v.count === 0
                 ? 'GO'

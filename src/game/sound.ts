@@ -75,6 +75,7 @@ export class Sound {
         [115, 0.87],
         [320, 0.86],
         [2450, 1.5],
+        [4230, 0.56],
       ]) {
         const source = ctx.createBufferSource()
         source.buffer = noise
@@ -93,7 +94,7 @@ export class Sound {
       /* Silent play stays available. */
     }
   }
-  tick(c: Car, throttle: number, other: Car[], running: boolean, horn = 0) {
+  tick(c: Car, throttle: number, other: Car[], running: boolean, horn = 0, wet = false) {
     const ctx = this.audio
     if (!ctx || !this.enabled || !this.master) return
     const t = ctx.currentTime
@@ -116,14 +117,17 @@ export class Sound {
       set(osc.frequency, (base / 120) * [1, 1.994, 1.37][i], 0.028)
       set(amp.gain, i === 2 ? 0.32 * clamp(1 - d / 56) ** 2 : load * (i === 1 ? 0.31 : 0.62))
     })
-    const [wind, skid, bump, intake, road] = this.bands
+    const [wind, skid, bump, intake, road, rain] = this.bands
+    // Broadband patter at rest, building to the hiss of water under load.
+    set(rain.amp.gain, wet ? 0.085 + 0.14 * clamp(c.speed / 53) + 0.012 * Math.sin(t * 1.73) : 0)
+    set(rain.filter.frequency, 3980 - 19 * c.speed + 260 * Math.sin(t * 0.83), 0.13)
     set(wind.amp.gain, (c.speed / 72) ** 2 * 0.42)
     set(wind.filter.frequency, 220 + 5.3 * c.speed)
-    set(skid.amp.gain, c.skid * 0.84, 0.035)
+    set(skid.amp.gain, c.skid * (wet ? 0.42 : 0.84), 0.035)
     set(skid.filter.frequency, 1010 + Math.abs(c.steer) * 325 + Math.sin(t * 46) * 55)
     set(intake.amp.gain, throttle * 0.22)
     set(intake.filter.frequency, 130 + revs * 0.127)
-    set(road.amp.gain, (c.speed / 72) * 0.104)
+    set(road.amp.gain, (c.speed / 72) * (wet ? 0.34 : 0.104))
     if (c.hit > this.lastHit + 0.14 || (c.shift > 0 && !this.shift)) {
       bump.amp.gain.cancelScheduledValues(t)
       bump.amp.gain.setValueAtTime(c.hit > 0.08 ? c.hit * 2.9 : 0.37, t)

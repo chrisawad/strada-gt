@@ -1,21 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  ArrowRight,
-  Check,
-  Copy,
-  Earth,
-  KeyRound,
-  Link2,
-  LogOut,
-  Plus,
-  Share2,
-  Users,
-  WifiOff,
-} from 'lucide-react'
+import { ArrowRight, Check, Copy, Earth, KeyRound, LogOut, Plus, Share2, Users, WifiOff } from 'lucide-react'
 import { drawInviteQR, inviteURL, isRoomCode, shareInvite } from '@chrisawad/multiplayer/invite'
 import { getTrack } from '../game/tracks.ts'
-import { paints, rankCars } from '../game/drive.ts'
-import { formatClock } from '../game/math.ts'
+import { paints } from '../game/drive.ts'
 import { validName, type Profile } from '../game/profile.ts'
 import type { JoinRequest, RoomView, Session } from '../online/session.ts'
 import { Choice, DriverName, Modal, Paints, type Preferences } from './Dialogs.tsx'
@@ -245,11 +232,8 @@ export function Lobby({
   const active = room.status === 'connected'
   const hasGroup = !!r && r.drivers.length > 1
   const canStart = hasGroup && r.drivers.every((_, i) => room.live[i])
-  const finished = r?.stage === 'results'
-  const word = finished ? 'Race results' : room.public ? 'Public match' : 'Private race'
+  const word = room.public ? 'Public match' : 'Private race'
   const seats = hasGroup ? r.drivers : [settings]
-  const drivers = seats.map((driver, i) => ({ driver, i, car: r?.cars[i] }))
-  if (finished) drivers.sort((a, b) => rankCars(a.car!, b.car!))
   return (
     <main className="session-screen">
       <Cover id={track.id} />
@@ -290,67 +274,45 @@ export function Lobby({
                 {track.name} · {laps} {laps === 1 ? 'lap' : 'laps'}
               </p>
             </div>
-            <div className={'lobby-columns' + (finished || room.public ? ' no-invite' : '')}>
-              {!finished && !room.public && <Invite code={room.code} />}
+            <div className={'lobby-columns' + (room.public ? ' no-invite' : '')}>
+              {!room.public && <Invite code={room.code} />}
               <div className="roster">
-                {!finished && (
-                  <h2>
-                    Drivers{' '}
-                    <span>
-                      {seats.length} / {room.public ? 2 : 6}
-                    </span>
-                  </h2>
-                )}
+                <h2>
+                  Drivers{' '}
+                  <span>
+                    {seats.length} / {room.public ? 2 : 6}
+                  </span>
+                </h2>
                 <ol>
-                  {drivers.map(({ driver, i, car }, index) => (
+                  {seats.map((driver, i) => (
                     <li key={i} className={i === room.seat ? 'self' : ''}>
-                      {finished && <b>{index + 1}</b>}
                       <i style={{ background: paints[driver.paint] }} />
                       {driver.name}
                       {i === room.seat && <small>You</small>}
-                      <span>
-                        {finished
-                          ? car?.finish
-                            ? formatClock(car.finish)
-                            : 'DNF'
-                          : !room.live[i]
-                            ? 'Away'
-                            : i === 0
-                              ? 'Host'
-                              : 'Ready'}
-                      </span>
+                      <span>{!room.live[i] ? 'Away' : i === 0 ? 'Host' : 'Ready'}</span>
                     </li>
                   ))}
                 </ol>
-                {!finished && (
-                  <p className="hint" role="status">
-                    {!hasGroup
-                      ? room.public
-                        ? 'Looking for an opponent…'
-                        : 'Waiting for friends to join…'
-                      : !canStart
-                        ? 'Waiting for drivers to reconnect…'
-                        : host
-                          ? 'Everyone is connected.'
-                          : 'Waiting for the host to start.'}
-                  </p>
+                <p className="hint" role="status">
+                  {!hasGroup
+                    ? room.public
+                      ? 'Looking for an opponent…'
+                      : 'Waiting for friends to join…'
+                    : !canStart
+                      ? 'Waiting for drivers to reconnect…'
+                      : host
+                        ? 'Everyone is connected.'
+                        : 'Waiting for the host to start.'}
+                </p>
+                {host && (
+                  <button
+                    className="primary flat"
+                    disabled={!canStart}
+                    onClick={() => session?.command('start')}
+                  >
+                    Start race <FastForward />
+                  </button>
                 )}
-                {finished && !host && <p className="hint">Waiting for the host to return to the grid.</p>}
-                {host &&
-                  (finished ? (
-                    <button className="primary flat" onClick={() => session?.command('grid')}>
-                      <Link2 />
-                      Return to grid
-                    </button>
-                  ) : (
-                    <button
-                      className="primary flat"
-                      disabled={!canStart}
-                      onClick={() => session?.command('start')}
-                    >
-                      Start race <FastForward />
-                    </button>
-                  ))}
               </div>
             </div>
           </>

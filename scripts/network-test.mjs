@@ -6,6 +6,7 @@ import { once } from 'node:events'
 
 const live = process.env.RACE_URL
 const full = !!process.env.FINISH_RACE
+const circuit = process.env.RACE_TRACK || 'riviera'
 const six = !!process.env.SIX_DRIVERS
 const errors = []
 const useChrome = !!process.env.USE_CHROME
@@ -79,7 +80,7 @@ async function enter(url, name, paint) {
       name,
       paint,
       laps: 1,
-      track: 'riviera',
+      track: circuit,
       throttle: 'Auto',
       quality: process.env.SAVE_RACE ? 'High' : 'Low',
       sound: paint < 2,
@@ -222,7 +223,7 @@ async function room(url) {
     }
     await Promise.all(
       [a, b].map((page) =>
-        expect(page.getByRole('heading', { name: 'Race results' })).toBeVisible({ timeout: 160000 }),
+        expect(page.getByRole('heading', { name: 'Race results' })).toBeVisible({ timeout: 195000 }),
       ),
     )
     const standings = async (page) =>
@@ -235,6 +236,21 @@ async function room(url) {
     const times = await a.locator('.roster li > span:last-child').allTextContents()
     expect(times).toHaveLength(2)
     await expect(viewer.locator('.drivers li strong')).toHaveText(times)
+    await expect(viewer.locator('#screen canvas')).toBeVisible()
+    await expect(viewer.locator('.seat')).toHaveCount(0)
+    await Promise.all(
+      [a, b, viewer].map(async (page) => {
+        // Only the road moves now. The official positions and times stay put.
+        const first = await page.screenshot()
+        await expect.poll(async () => first.equals(await page.screenshot())).toBe(false)
+      }),
+    )
+    await expect(a.locator('.roster li > span:last-child')).toHaveText(times)
+    await expect(viewer.locator('.drivers li strong')).toHaveText(times)
+    if (process.env.SAVE_CAST) {
+      await viewer.screenshot({ path: 'screenshots/' + circuit + '-tv-results.jpg', quality: 95 })
+      await a.screenshot({ path: 'screenshots/' + circuit + '-phone-results.jpg', quality: 95 })
+    }
     await click(a, 'Return to grid')
     console.log('PASS  Both drivers and the TV agreed on both finish times')
   } else {

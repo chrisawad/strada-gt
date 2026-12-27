@@ -36,6 +36,7 @@ const sizes = [
   [501, 820],
   [641, 891],
   [568, 320],
+  [496, 284],
   [844, 390],
   [1280, 540],
 ]
@@ -76,8 +77,13 @@ test('the menu fits desktops, tablets, narrow phones and short landscape', async
   }
   await click(page, '03 Alpine Pass')
   await expect(page.getByRole('heading', { name: 'Alpine Pass' })).toBeVisible()
+  for (const name of ['Hakone Rain', 'Harbor Drift', 'Riviera Coast']) {
+    await page.keyboard.press('ArrowRight')
+    await expect(page.getByRole('heading', { name })).toBeVisible()
+  }
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByRole('heading', { name: 'Harbor Drift' })).toBeVisible()
   await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('heading', { name: 'Riviera Coast' })).toBeVisible()
   await click(page, 'Race setup')
   await click(page, '3')
   await click(page, 'Pro')
@@ -98,18 +104,61 @@ test('the menu fits desktops, tablets, narrow phones and short landscape', async
   expect(errors).toEqual([])
 })
 
+test('the five circuit choices and start controls hold their positions through a cold reload', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 568, height: 320 })
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector('.start-actions')) return
+      observer.disconnect()
+      const snapshot = () =>
+        ['.course', '.number', '.track-stats>span', '.tune', '.race-button'].flatMap((selector) =>
+          [...document.querySelectorAll(selector)].map((el) => {
+            const { x, y, width, height } = el.getBoundingClientRect()
+            return [x, y, width, height]
+          }),
+        )
+      Object.assign(window, { initialMenu: snapshot(), readMenu: snapshot })
+    })
+    observer.observe(document, { subtree: true, childList: true })
+  })
+  await page.goto('./')
+  await click(page, '05 Harbor Drift')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Harbor Drift' })).toBeVisible()
+  await expect(page.locator('.course')).toHaveCount(5)
+  const [initial, settled] = await page.evaluate(async () => {
+    await document.fonts.ready
+    const menu = window as typeof window & { initialMenu: number[][]; readMenu(): number[][] }
+    return [menu.initialMenu, menu.readMenu()]
+  })
+  expect(initial).toHaveLength(16)
+  expect(settled).toEqual(initial)
+  for (const [, , width, height] of settled.slice(0, 5)) {
+    expect(width).toBeGreaterThanOrEqual(44)
+    expect(height).toBeGreaterThanOrEqual(44)
+  }
+})
+
 test('personal records distinguish a first win and a first attempt', async ({ page }) => {
   await page.addInitScript(() => {
-    const result = JSON.stringify({ time: 83.1, lap: 42, place: 1, races: 1, wins: 1 })
-    localStorage.setItem('strada-gt:v1:best:riviera-Race-Rookie-2', result)
-    localStorage.setItem('strada-gt:v1:best:riviera-Time trial-solo', result)
+    const result = { time: 83.1, lap: 42, place: 1, races: 1, wins: 1 }
+    localStorage.setItem('strada-gt:v1:best:riviera-Race-Rookie-2', JSON.stringify(result))
+    localStorage.setItem('strada-gt:v1:best:riviera-Time trial-solo', JSON.stringify(result))
+    localStorage.setItem(
+      'strada-gt:v1:best:harbor-Time trial-solo',
+      JSON.stringify({ ...result, drift: 681 }),
+    )
   })
   await page.goto('./')
   await click(page, 'Personal records')
   const record = page.locator('.records li').first().locator('small')
   await expect(record).toHaveText('Best 1st · 1 win')
+  await expect(page.getByText(/Best drift/)).toHaveCount(0)
   await click(page, 'Time trial')
   await expect(record).toHaveText('1 attempt')
+  await expect(page.getByText('Best drift · 681 pts')).toBeVisible()
 })
 
 test('private invite is consumed once and Share never includes a code', async ({ page, baseURL }) => {
@@ -150,6 +199,7 @@ test('home, setup, settings and network choices have no serious accessibility fi
 })
 
 test('only a matching Strada GT installation hides Install in the browser', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'getInstalledRelatedApps', {
       value: async () => {
@@ -163,6 +213,14 @@ test('only a matching Strada GT installation hides Install in the browser', asyn
   await page.goto('./')
   const header = page.getByRole('button', { name: 'Install Strada GT', exact: true })
   await expect(header).toBeVisible()
+  const toolbar = () =>
+    page.locator('.wordmark,.share,.menu-icons button').evaluateAll((buttons) =>
+      buttons.map((e) => {
+        const { x, y, width, height } = e.getBoundingClientRect()
+        return [x, y, width, height]
+      }),
+    )
+  const original = await toolbar()
   await click(page, 'Settings')
   const install = page.getByRole('button', { name: 'Install', exact: true })
   await expect(page.locator('body')).toHaveAttribute('data-app-checked', /\/other-game\/$/)
@@ -175,6 +233,7 @@ test('only a matching Strada GT installation hides Install in the browser', asyn
   await click(page, 'Done')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(header).toHaveCount(0)
+  expect(await toolbar()).toEqual(original)
 })
 
 test('PWA precaches a complete race on a subpath and survives a cold offline reload', async ({
@@ -234,6 +293,14 @@ test('PWA precaches a complete race on a subpath and survives a cold offline rel
       'manifest.webmanifest',
       'art/vegetation.webp',
       'art/alpine.webp',
+      'art/hakone.webp',
+      'art/harbor.webp',
+      'art/cover-hakone.webp',
+      'art/phone-harbor.webp',
+      'art/cover-harbor.webp',
+      'art/phone-hakone.webp',
+      'art/harbor-card.webp',
+      'art/hakone-card.webp',
       'art/canyon.webp',
       'art/riviera.webp',
     ]),
@@ -313,6 +380,45 @@ test.describe('touch driving', () => {
     await expect(page.locator('.home')).toBeVisible()
     expect(errors).toEqual([])
   })
+})
+
+test('both new circuits start offline and a handbrake slide earns drift points', async ({
+  page,
+  context,
+}) => {
+  const errors = logErrors(page)
+  await page.setViewportSize({ width: 844, height: 390 })
+  await saveProfile(page, {
+    track: 'harbor',
+    mode: 'Time trial',
+    throttle: 'Auto',
+    touch: true,
+    reduced: false,
+  })
+  await page.goto('./')
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  await context.setOffline(true)
+  await page.reload()
+  await click(page, 'Start trial')
+  await expect(page.locator('.drift-score b')).toHaveText('0', { timeout: 60000 })
+  await expect.poll(() => speed(page), { timeout: 30000 }).toBeGreaterThan(57)
+  await page.keyboard.down('ArrowRight')
+  await page.keyboard.down('Space')
+  await expect
+    .poll(async () => Number(await page.locator('.drift-score b').textContent()), { timeout: 15000 })
+    .toBeGreaterThan(0)
+  await page.keyboard.up('Space')
+  await page.keyboard.up('ArrowRight')
+  await pressPause(page)
+  await click(page, 'Main menu')
+  await click(page, '04 Hakone Rain')
+  await click(page, 'Start trial')
+  await expect(page.locator('.dash')).toBeVisible({ timeout: 60000 })
+  await expect(page.getByRole('img', { name: 'Racing on Hakone Rain' })).toBeVisible()
+  await expect(page.locator('.drift-score')).toHaveCount(0)
+  await expect.poll(() => speed(page), { timeout: 32000 }).toBeGreaterThan(19)
+  await pressPause(page)
+  expect(errors).toEqual([])
 })
 
 test('Install stays in the top bar with instructions or a native prompt until installation', async ({

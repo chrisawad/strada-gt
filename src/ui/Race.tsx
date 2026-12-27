@@ -1,3 +1,4 @@
+import { Finish } from './Finish.tsx'
 import { CastButton } from './Cast.tsx'
 import {
   useEffect,
@@ -19,14 +20,13 @@ import {
   Play,
   RotateCcw,
   Timer,
-  Trophy,
   Volume2,
   VolumeX,
   Wind,
   X,
 } from 'lucide-react'
 import { aheadLimit, paints, topGearSpeeds, views } from '../game/drive.ts'
-import { clamp, formatClock, ordinal } from '../game/math.ts'
+import { clamp, formatClock } from '../game/math.ts'
 import type { Button } from '../game/input.ts'
 import { tilt } from '../game/tilt.ts'
 import { Run, type Reading } from '../game/run.ts'
@@ -246,61 +246,6 @@ function DrivingControls({
   )
 }
 
-function Finish({
-  r,
-  trial,
-  restart,
-  home,
-}: {
-  r: Reading
-  trial: boolean
-  restart: () => void
-  home: () => void
-}) {
-  const won = r.place === 1
-  return (
-    <Modal title={trial ? 'Time trial complete' : 'Race complete'} close={home} icon={<Flag />}>
-      <div className="podium">
-        {won ? <Trophy /> : <Flag />}
-        <h2>{trial ? formatClock(r.time) : ordinal(r.place) + ' place'}</h2>
-        {r.record?.personalBest && r.record.saved && <strong>Personal best</strong>}
-      </div>
-      <dl className="results">
-        {!trial && (
-          <div>
-            <dt>Race time</dt>
-            <dd>{formatClock(r.time)}</dd>
-          </div>
-        )}
-        {r.record?.old && (
-          <div>
-            <dt>Previous best</dt>
-            <dd>{formatClock(r.record.old.time)}</dd>
-          </div>
-        )}
-        {!trial &&
-          r.car.laps.map((lap, i) => (
-            <div key={i}>
-              <dt>Lap {i + 1}</dt>
-              <dd>{formatClock(lap - (r.car.laps[i - 1] || 0))}</dd>
-            </div>
-          ))}
-      </dl>
-      {trial && r.record?.saved && <p className="hint">Your fastest run sets the pace for the next lap.</p>}
-      {r.record && !r.record.saved && <p className="hint">This browser couldn’t save the result.</p>}
-      <div className="tools">
-        <button className="secondary" onClick={home}>
-          <Home /> Menu
-        </button>
-        <button className="primary" onClick={restart}>
-          <RotateCcw />
-          Race again
-        </button>
-      </div>
-    </Modal>
-  )
-}
-
 export function Race({
   settings,
   change,
@@ -339,9 +284,14 @@ export function Race({
   }
   const actions = useRef({ camera, sound })
   actions.current = { camera, sound }
+  const finished = r?.phase === 'finished' || session?.view.race?.stage === 'results'
   const holdLandscape =
-    settings.tilt && settings.holdLandscape && !menu &&
-    r?.phase !== 'paused' && r?.phase !== 'finished' && r?.phase !== 'error'
+    settings.tilt &&
+    settings.holdLandscape &&
+    !menu &&
+    r?.phase !== 'paused' &&
+    !finished &&
+    r?.phase !== 'error'
   useEffect(() => {
     if (holdLandscape && canvas.current?.parentElement)
       return tilt.holdLandscape(canvas.current.parentElement)
@@ -364,12 +314,12 @@ export function Race({
     if (ref.current) {
       ref.current.settings = settings
       if (session) {
-        ref.current.input.enabled = !menu
+        ref.current.input.enabled = !menu && !finished
         if (menu) ref.current.input.clear()
       }
     }
-    audio.start(settings.sound)
-  }, [settings, audio, menu, session])
+    if (!finished) audio.start(settings.sound)
+  }, [settings, audio, menu, session, finished])
   const loading = !r || r.phase === 'loading' || r.phase === 'waiting'
   const resume = () => {
     showMenu(false)
@@ -383,7 +333,7 @@ export function Race({
     <main className={'race' + (settings.touch ? ' touch' : '') + (settings.reduced ? ' still' : '')}>
       <canvas ref={canvas} className="viewport" aria-label={'Racing on ' + track.info.name} role="img" />
       {!trial && <div className="rear-mirror" role="img" aria-label="Rear-view mirror" />}
-      {r && !loading && r.phase !== 'error' && !photo && (
+      {r && !loading && !finished && r.phase !== 'error' && !photo && (
         <>
           <h1 className="sr-only">
             {track.info.name} · {trial ? 'Time trial' : session ? 'Multiplayer' : 'Race'}
@@ -439,6 +389,13 @@ export function Race({
                 </button>
               </div>
             </div>
+            {r.drift && (
+              <div className={'drift-score' + (r.drift.active ? ' scoring' : '')}>
+                <span>Drift</span>
+                <b>{r.drift.points}</b>
+                {r.drift.multiplier > 1 && <strong>×{r.drift.multiplier}</strong>}
+              </div>
+            )}
             {r.labels.map((label) => (
               <span
                 className="driver-label"
@@ -453,10 +410,11 @@ export function Race({
                 <strong className={'count' + (r.count === 0 ? ' green' : '')} key={r.count}>
                   {r.count || 'GO'}
                 </strong>
-              ) : r.phase === 'finished' && session ? (
-                <span>Finished · Waiting for drivers</span>
               ) : caution ? (
-                <span className="brake-call">{turn!.curve < 0 ? '‹ Left' : 'Right ›'} · Brake</span>
+                <span className="brake-call">
+                  {turn!.curve < 0 ? '‹ Left' : 'Right ›'} ·{' '}
+                  {r.drift && r.car.speed < turn!.speed + 7 ? 'Drift' : 'Brake'}
+                </span>
               ) : r.car.drafting > 0.49 ? (
                 <span>
                   <Wind /> Slipstream
@@ -489,7 +447,7 @@ export function Race({
           </div>
         </>
       )}
-      {loading && (
+      {loading && !finished && (
         <div className="starting">
           <Cover id={settings.track} />
           <div className="loader">
@@ -501,7 +459,7 @@ export function Race({
           </div>
         </div>
       )}
-      {r?.phase === 'error' && (
+      {r?.phase === 'error' && !finished && (
         <Modal title="Couldn’t load the race" close={home}>
           <p>
             Check your connection or reopen the game with hardware acceleration enabled. This view needs WebGL
@@ -515,7 +473,7 @@ export function Race({
       {photo && r?.phase === 'paused' && ref.current && (
         <Photo run={ref.current} close={() => shoot(false)} notify={notify} />
       )}
-      {!photo && (r?.phase === 'paused' || menu) && (
+      {!finished && !photo && (r?.phase === 'paused' || menu) && (
         <Modal title={session ? 'Race menu' : 'Paused'} close={resume} icon={<Pause />}>
           {session && <p className="hint">The race continues online while this menu is open.</p>}
           {help ? (
@@ -567,7 +525,9 @@ export function Race({
           )}
         </Modal>
       )}
-      {r?.phase === 'finished' && !session && <Finish r={r} trial={trial} home={home} restart={restart} />}
+      {finished && r && ref.current && (
+        <Finish r={r} run={ref.current} session={session} home={home} restart={restart} />
+      )}
     </main>
   )
 }

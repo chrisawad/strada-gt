@@ -4,6 +4,7 @@ import { clamp, mix, random, TAU } from '../game/math.ts'
 import { meshData, MeshBuilder, tileScenery, type Art } from './art.ts'
 import { lighting, worldVertex, type Lighting } from './light.ts'
 import { landmarks } from './landmarks.ts'
+import { bridges } from './night.ts'
 
 const smooth = (a: number, b: number, t: number) => {
   const x = clamp((t - a) / (b - a))
@@ -12,7 +13,9 @@ const smooth = (a: number, b: number, t: number) => {
 
 export function landscape(track: Track, art: Art, light: Lighting, low: boolean) {
   const riviera = track.info.id === 'riviera',
-    desert = track.info.id === 'canyon'
+    desert = track.info.id === 'canyon',
+    wet = track.info.id === 'hakone',
+    port = track.info.id === 'harbor'
   const area = new THREE.Group()
   const { west, east, north, south } = track.bounds
   const border = riviera ? 76 : 136
@@ -101,7 +104,18 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean)
       }
       const far = smooth(57, 137, d)
       const horizon = riviera && side === -1 ? -82 : (desert ? -9 : 12) + hill * 27
-      heights[n] = mix(level + y, horizon, far)
+      if (port) {
+        heights[n] = mix(level, -0.1, smooth(edge, edge + 6, d))
+      } else {
+        if (wet) {
+          const s = (closest[n] * track.length) / track.frames.length
+          for (const [start, end] of bridges) {
+            const span = smooth(start - 6, start + 9, s) * (1 - smooth(end - 9, end + 6, s))
+            y = mix(y, -25 * smooth(edge, edge + 16, d), span)
+          }
+        }
+        heights[n] = mix(level + y, horizon, far)
+      }
       if (i === 0 || i === cols || j === 0 || j === rows) heights[n] -= 114
       if (i && j) {
         const a = n - cols - 2
@@ -144,10 +158,12 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean)
       float broad=texture2D(grassMap,world.xz*.024).g;
       grass*=.59+broad*.85;
       grass*=sceneId==2?vec3(.86,1.07,.87):vec3(.92,.89,.74);
+      if(sceneId==3) grass*=vec3(.39,.78,.75);
+      if(sceneId==4) grass=vec3(.22,.2,.29)*(.68+grass.g*.81);
       if(sceneId==1) grass=vec3(1.32,.93,.64)*(.32+grass.g*.78);
       float slope=1.-abs(n.y);
       float blend=smoothstep(.08,.39,slope+(broad-.48)*.44+tex.y*.16);
-      vec3 color=mix(grass,rock,blend);
+      vec3 color=mix(grass,rock,sceneId==4?0.:blend);
       float shadow=sunlight(world+n*.27);
       color*=diffuse(n,shadow)*1.08;
       color*=.89+.15*tex.y;
@@ -158,7 +174,10 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean)
     }`,
     }),
   )
-  area.add(tileScenery(ground))
+  const land = tileScenery(ground)
+  land.name = 'ground'
+  area.add(land)
+  if (port) return area
 
   function terrainAt(x: number, z: number) {
     const i = clamp((x - x0) / cell, 0, cols - 0.001),
@@ -311,7 +330,7 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean)
         h = terrainAt(p.x, p.z)
       if (distanceAt(p.x, p.z) < 11.8 || h < p.y - 23 || ridge(p.x + 172, p.z) < -0.48) continue
       const species = (riviera ? 0 : 2) + (rand() < (riviera ? 0.39 : 0.22) ? 1 : 0)
-      const tall = (riviera ? 6 : 9) + rand() * (riviera ? 7 : 12)
+      const tall = wet ? 13 + rand() * 16 : (riviera ? 6 : 9) + rand() * (riviera ? 7 : 12)
       trees.push({ x: p.x, y: h - 1.05, z: p.z, h: tall, type: species })
     }
     // A rhythm of cypresses leading into the pit straight.
@@ -329,7 +348,7 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean)
   }
   if (art.leaves) area.add(plants(trees, art.leaves, false, light))
   area.add(plants(brush, art.shrubs, true, light))
-  area.add(landmarks(track, art, light, terrainAt))
+  if (!wet) area.add(landmarks(track, art, light, terrainAt))
   return area
 }
 
@@ -405,7 +424,7 @@ function plants(items: Plant[], map: THREE.Texture, shrubs: boolean, light: Ligh
       if(tex.a<.37+(baking==1?0.:.64*smoothstep(.83,1.,length(d)/range)))discard;
       if(baking==1){gl_FragColor=vec4(1.);return;}
       vec3 c=tex.rgb*tint;
-      c*=sceneId==0?vec3(.94,.77,.65):vec3(1.05,.98,.94);
+      c*=sceneId==3?vec3(.39,.69,.78):sceneId==0?vec3(.94,.77,.65):vec3(1.05,.98,.94);
       c*=.79+.23*sunlight(world+sunDir*1.2);
       gl_FragColor=vec4(atmosphere(c,normalize(d),length(d)),1.);
     }`,

@@ -2,11 +2,20 @@
 
 [Play Strada GT](https://chrisawad.github.io/strada-gt/) · [Verify and deploy](https://github.com/chrisawad/strada-gt/actions/workflows/pages.yml)
 
-Strada GT is a 3D arcade racing game for phones, tablets and computers. Three fictional circuits run along the Italian coast at sunset, through sandstone country in the American Southwest and over a Swiss mountain pass.
+Strada GT is a 3D arcade racing game for phones, tablets and computers. Choose from five original circuits in Italy, the American Southwest, the Swiss Alps, Japan and Singapore.
 
 [![Overtaking two rivals on Riviera Coast during a race](public/riviera-race.jpg)](https://chrisawad.github.io/strada-gt/)
 
 [Phone gameplay](public/canyon-race.jpg) · [Circuit selection artwork](public/art/cover.webp)
+
+## New circuits
+
+- **04 · Hakone Rain** follows 3.81 km of mountain road through cedar forests and over two red arch bridges in Japan. The wet surface reduces cornering grip and braking force by 19%. Brake early and watch for spray when following another driver.
+- **05 · Harbor Drift** links broad hairpins on a 2.93 km night circuit in Singapore. Hold **Drift** or **Space** while turning. Release, countersteer, and slide the other way within 2.4 seconds to build up to **5×**. A hit or a trip off the pavement resets the multiplier. The drift score is personal and the best score for each solo setup is saved alongside lap records. Finish times decide the race.
+
+## After the finish
+
+Your car takes a cooldown lap while the standings fill in. The official clock stops at the line for each driver and opponents still racing can finish. **Pause camera** holds the picture on your device. **Race again** restarts solo play. In multiplayer the host can take everyone back to the grid. The TV keeps split screen while drivers finish, then follows the winner beside the final order.
 
 ## Start a race
 

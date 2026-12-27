@@ -279,9 +279,7 @@ export function TiltOptions({ settings: p, change }: Preferences) {
             title="Tilt to drift"
             active={p.tiltDrift}
             toggle={() => change({ tiltDrift: !p.tiltDrift })}
-            small={
-              'Hold a deep turn at ' + speed + ' or faster. Ease back or brake to end the slide.'
-            }
+            small={'Hold a deep turn at ' + speed + ' or faster. Ease back or brake to end the slide.'}
           />
         )}
         {p.tilt && state === 'ready' && (
@@ -374,7 +372,12 @@ export function Controls({ p }: { p: Profile }) {
         slide across the center to switch directions. Touch takes priority over tilt until you let go.
       </p>
       <p className="hint">
-        <strong>Pedals</strong> · Tap Drift while turning, then release and countersteer. Hold Brake to slow
+        <strong>Harbor Drift</strong> · Slide through a bend, then drift the other way within 2.4 seconds to
+        build a multiplier up to 5×. Hitting a wall or leaving the asphalt breaks the chain. Finish times
+        still decide the race.
+      </p>
+      <p className="hint">
+        <strong>Pedals</strong> · Hold Drift while turning, then release and countersteer. Hold Brake to slow
         down. With Tilt to drift on, you can also start a slide by tilting past full steering lock.{' '}
         {p.throttle === 'Auto'
           ? 'Auto acceleration stays on until you brake.'
@@ -557,6 +560,7 @@ export function Records({ settings: p, close }: { settings: Profile; close: () =
                       : best.races + (best.races === 1 ? ' attempt' : ' attempts')}
                   </small>
                 )}
+                {best?.drift !== undefined && <small>Best drift · {best.drift} pts</small>}
               </span>
               <b>{best ? formatClock(best.time) : '–:––.–––'}</b>
             </li>

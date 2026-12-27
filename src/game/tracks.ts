@@ -119,6 +119,94 @@ export const circuits = [
       [0, -100, 0],
     ],
   },
+  {
+    id: 'hakone',
+    name: 'Hakone Rain',
+    location: 'Japan',
+    country: 'jp',
+    weather: 'Rain',
+    description: 'Wet mountain bends and red arch bridges',
+    width: 6.8,
+    level: 4,
+    knots: [
+      [0, 0, 4],
+      [0, 175, 4],
+      [-44, 298, 7],
+      [-33, 408, 14],
+      [43, 459, 19],
+      [148, 424, 25],
+      [234, 443, 31],
+      [316, 549, 37],
+      [418, 588, 42],
+      [498, 553, 44],
+      [544, 435, 42],
+      [648, 399, 36],
+      [791, 438, 28],
+      [874, 390, 22],
+      [885, 300, 17],
+      [812, 222, 12],
+      [674, 186, 9],
+      [537, 210, 7],
+      [401, 199, 6],
+      [331, 127, 6],
+      [363, 45, 5],
+      [481, -2, 5],
+      [633, -49, 5],
+      [706, -122, 7],
+      [689, -216, 11],
+      [588, -259, 17],
+      [452, -220, 18],
+      [332, -231, 16],
+      [216, -298, 12],
+      [99, -287, 8],
+      [20, -219, 5],
+      [0, -114, 4],
+    ],
+  },
+  {
+    id: 'harbor',
+    name: 'Harbor Drift',
+    location: 'Singapore',
+    country: 'sg',
+    weather: 'Night',
+    description: 'Wide hairpins and linked drift zones',
+    width: 8.4,
+    level: 5,
+    knots: [
+      [0, 0, 1],
+      [0, 120, 1],
+      [24, 204, 1],
+      [91, 232, 1],
+      [160, 201, 1],
+      [201, 107, 1],
+      [251, 72, 1],
+      [315, 85, 1],
+      [345, 152, 1],
+      [319, 245, 1.5],
+      [332, 329, 2.8],
+      [399, 375, 4],
+      [491, 359, 4],
+      [555, 281, 3],
+      [653, 251, 1.5],
+      [719, 199, 1],
+      [721, 117, 1],
+      [656, 70, 1],
+      [551, 77, 1],
+      [484, 42, 1],
+      [485, -29, 1],
+      [565, -72, 1],
+      [628, -133, 1],
+      [615, -212, 1],
+      [543, -245, 1],
+      [430, -201, 1],
+      [352, -124, 2],
+      [260, -137, 3],
+      [175, -231, 2],
+      [87, -250, 1],
+      [18, -206, 1],
+      [0, -127, 1],
+    ],
+  },
 ] as const
 
 export type Circuit = (typeof circuits)[number]
@@ -195,7 +283,8 @@ export function buildTrack(info: Circuit) {
     return frames[mod(Math.round((s * n) / length), n)]
   }
   function sample(s: number, lateral = 0): Frame {
-    const i = mod((s * n) / length, n)
+    // Divide first so a full lap maps exactly to the first frame.
+    const i = mod((s / length) * n, n)
     const a = frames[Math.floor(i)],
       b = frames[(Math.floor(i) + 1) % n],
       t = i - Math.floor(i)
@@ -227,7 +316,18 @@ export function buildTrack(info: Circuit) {
     const p = point((i * length) / 200)
     path += (i ? 'L' : 'M') + p.x.toFixed(2) + ' ' + p.y.toFixed(2)
   }
-  return { info, length, frames, near, sample, point, path: path + 'Z', bounds: { west, east, north, south } }
+  const grip = info.id === 'hakone' ? 0.81 : 1
+  return {
+    info,
+    grip,
+    length,
+    frames,
+    near,
+    sample,
+    point,
+    path: path + 'Z',
+    bounds: { west, east, north, south },
+  }
 }
 
 export type Track = ReturnType<typeof buildTrack>

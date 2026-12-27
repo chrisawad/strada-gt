@@ -94,9 +94,6 @@
   text-decoration: none;
 }
 @media (max-width: 500px) and (max-aspect-ratio: 1.12) {
-  .home .wordmark {
-    inline-size: max(80px, min(34vw, 91vw - 230px));
-  }
   .menu-tools .share {
     padding-inline: 0.65em;
   }
@@ -108,9 +105,6 @@
   }
 }
 @media (max-width: 352px) and (max-aspect-ratio: 1.12) {
-  .home .wordmark {
-    inline-size: 24vw;
-  }
   .menu-tools {
     gap: 2px;
   }
@@ -410,9 +404,7 @@ input {
 .records b {
   color: var(--yellow);
 }
-.records b,
-.roster li span,
-.results dd {
+.records b {
   font-family: var(--numbers);
 }
 .records img {
@@ -423,8 +415,7 @@ input {
   display: grid;
   gap: 15px;
 }
-.controls-list dl > div,
-.results > div {
+.controls-list dl > div {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -433,8 +424,7 @@ input {
   border-bottom: 1px solid var(--line);
   font-weight: 600;
 }
-.controls-list dt,
-.results dt {
+.controls-list dt {
   font-size: 14px;
   color: #d7dce6;
 }
@@ -548,11 +538,15 @@ kbd {
 }
 .invite strong {
   display: block;
-  font: 800 clamp(32px, 3.45vw, 47px) var(--numbers);
+  font:
+    700 clamp(32px, 3.45vw, 47px) / 1.2 ui-monospace,
+    Consolas,
+    monospace;
   letter-spacing: 0.048em;
   color: var(--yellow);
 }
 .invite canvas {
+  aspect-ratio: 1;
   inline-size: min(35%, 112px);
   block-size: auto;
   border-radius: 6px;
@@ -610,25 +604,6 @@ kbd {
   to {
     transform: rotate(1turn);
   }
-}
-.podium {
-  display: grid;
-  justify-content: center;
-  text-align: center;
-  justify-items: center;
-  gap: 6px;
-}
-.podium svg {
-  color: var(--yellow);
-  width: 42px;
-  height: 42px;
-}
-.podium h2 {
-  font: italic 800 clamp(48px, 7vw, 70px) / 1 var(--display);
-  text-transform: uppercase;
-}
-.podium strong {
-  color: var(--yellow);
 }
 @media (max-width: 800px) {
   .lobby-columns {

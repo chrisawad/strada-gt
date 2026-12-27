@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Track } from '../game/tracks.ts'
+import { evening } from './night.ts'
 import { TAU } from '../game/math.ts'
 import { canvasMap, meshData, MeshBuilder, tileScenery, type XYZ } from './art.ts'
 import { lighting, type Lighting } from './light.ts'
@@ -75,6 +76,7 @@ function signage() {
 export function fixtures(track: Track, light: Lighting) {
   const group = new THREE.Group()
   const solid = new MeshBuilder()
+  if (track.info.id === 'hakone' || track.info.id === 'harbor') group.add(evening(track, solid, light))
   const screens: number[] = [],
     coords: number[] = [],
     ids: number[] = []
@@ -282,6 +284,14 @@ export function fixtures(track: Track, light: Lighting) {
         c*=.56+.44*smoothstep(.01,.064,min(fract(x),fract(y)));
       }
       if(styleId>2.5&&styleId<3.5)c=C;
+      if(styleId>3.5&&styleId<4.5)c=C*1.16;
+      if(styleId>4.5&&styleId<5.5){
+        // Corrugated sides and a hint of colored spill from the barriers.
+        float ridge=sin(dot(world.xz,vec2(-n.z,n.x))*23.);
+        c*=.81+.18*ridge+.15*smoothstep(.32,.87,ridge);
+        c+=vec3(.22,.055,.23)*exp(-world.y*.41);
+      }
+      if(sceneId==3&&C.r>.7&&C.g<.4)c+=C*.23;
       if(styleId>5.5){
         if(signal==0.) c=vec3(.31,1.,.15);
         else if(signal>0.&&styleId-5.5<(4.-signal)*1.72)c=vec3(1.,.065,.018);
@@ -308,7 +318,9 @@ export function fixtures(track: Track, light: Lighting) {
       void main(){
         vec3 d=world-cameraPosition;
         vec3 c=texture2D(signs,vTex).rgb;
-        c*=.86+.14*sunlight(world);
+        if(sceneId==4&&vTex.y>.5&&vTex.y<.75&&vTex.x<.25){
+          c=c.r*(vTex.x<.125?vec3(.13,.98,1.):vec3(1.,.07,.51));
+        }else c*=.86+.14*sunlight(world);
         gl_FragColor=vec4(atmosphere(c,normalize(d),length(d)),1.);
       }`,
     }),

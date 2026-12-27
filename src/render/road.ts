@@ -21,6 +21,11 @@ export function roadSurface(track: Track, art: Art, light: Lighting) {
     uniform sampler2D asphalt;
     uniform vec4 silhouettes[6];
     uniform int shadowCount;
+    uniform vec4 motion[6];
+    uniform vec3 lamps[8];
+    uniform int reflecting;
+    uniform mat4 reflectionMatrix;
+    uniform sampler2D reflection;
     // Project a low body and a narrower roof directly onto the banked road.
     // Work in longitudinal and transverse units of the car's local footprint.
     float movingShadow(vec3 n){
@@ -47,6 +52,106 @@ export function roadSurface(track: Track, art: Art, light: Lighting) {
     }
     float repeatLine(float x,float spacing,float width) {
       return stripe((fract(x/spacing+.5)-.5)*spacing,width,min(.18,.5*fwidth(x)+.003));
+    }
+    // Rough surfaces stretch specular highlights in the direction of
+    // the eye. Work in metres so the streaks stay under the light on
+    // corners and contract naturally as the camera comes closer.
+    float streak(vec3 lamp, vec3 n, float jitter){
+      vec3 eye=cameraPosition-world;
+      vec3 src=lamp-world;
+      float h=max(.12,dot(n,eye));
+      float t=h/(h+max(.22,dot(n,src)));
+      vec2 offset=mix(eye.xz,src.xz,t);
+      vec2 axis=normalize(lamp.xz-cameraPosition.xz);
+      float side=dot(offset,vec2(-axis.y,axis.x))+jitter;
+      float along=dot(offset,axis);
+      float l=length(eye);
+      float w=.095+.015*l;
+      float a=1.08+.119*l;
+      float spec=1./(1.+side*side/(w*w)+along*along/(a*a));
+      return spec*sqrt(spec);
+    }
+    vec3 evening(vec3 base, vec3 n, vec3 dir, float dist, float grit, float shade, float curb, float marking){
+      bool wet=sceneId==3;
+      // Pools, coarse aggregate and expanding rings have different scales.
+      vec2 p=world.xz;
+      float film=texture2D(asphalt,p*.078).g;
+      float puddle=smoothstep(.25,.39,film+.4*grit);
+      vec2 noise=texture2D(asphalt,p*.68).rg-vec2(.31);
+      noise.y+=texture2D(asphalt,p*.4+vec2(.6,.7)).g-.31;
+      float rings=0.;
+      if(wet&&dist<24.){
+        vec2 cell=p*1.15;
+        float seed=fract(sin(dot(floor(cell),vec2(44.1,73.9)))*4729.);
+        float age=fract(clock*1.8+seed);
+        vec2 rel=fract(cell)-vec2(.31+.36*seed,.36+.29*fract(seed*7.));
+        float radius=length(rel);
+        rings=cos((radius-age*.27)*121.)*(1.-smoothstep(.0,.073,abs(radius-age*.27)))*(1.-age);
+        noise+=rel*rings*1.8;
+      }
+      vec2 distort=(noise+vec2(grit,grit*.53))*(1.-.63*puddle);
+      vec3 ref=reflect(dir,normalize(n+vec3(distort.x*.41,0.,distort.y*.32)));
+      vec3 env=sky(ref);
+      if(wet)env=mix(vec3(.085,.116,.14),env,smoothstep(.025,.31,ref.y));
+      if(reflecting==1){
+        vec4 proj=reflectionMatrix*vec4(world,1.);
+        vec2 uv=proj.xy/max(.001,proj.w)*.5+.5;
+        uv+=distort*vec2(.045,.26);
+        vec2 margin=min(uv,1.-uv);
+        float weight=smoothstep(.0,.05,min(margin.x,margin.y))*(1.-smoothstep(22.,72.,dist));
+        env=mix(env,texture2D(reflection,uv).rgb,weight);
+      }
+      float grazing=pow(clamp(1.+dot(n,dir),0.,1.),2.);
+      vec3 c=base*(wet?vec3(.32,.385,.45):vec3(.55,.49,.71));
+      float mirror=wet ? (.29+.41*grazing+.27*puddle) : .11+.15*grazing;
+      c=mix(c,env,mirror*(1.-.64*curb)*(1.-.46*marking));
+      c+=base*marking*(wet?.28:.21);
+      c+=grit*(wet?.36:.56);
+      c*=1.-.51*shade;
+      float rough=clamp(.63+grit*4.+noise.y*1.6,.08,1.);
+      float jitter=distort.x*1.53;
+      if(wet){
+        c+=rings*.059*(.2+puddle);
+        if(dist<62.){
+          float pool=0.;
+          for(int j=0;j<8;j++)pool+=streak(lamps[j],n,jitter);
+          c+=vec3(.93,.48,.103)*pool*rough*(1.-smoothstep(41.,62.,dist));
+        }
+      }else{
+        float zone=pow(max(.0,abs(tex.x)/halfWidth),3.);
+        vec3 neon=tex.x>0.?vec3(1.,.01,.51):vec3(.01,.65,1.);
+        c+=neon*min(zone,1.)*(.14+.084*rough+.091*sin(tex.y*.33));
+        float driftPath=2.4*sin(tex.y*.038)+1.2*sin(tex.y*.017);
+        for(int j=0;j<3;j++){
+          float offset=tex.x-driftPath+float(j-1)*2.2*sin(.023*tex.y+float(j));
+          c*=1.-.35*stripe(abs(offset)-.87,.164,.083);
+        }
+      }
+      if(dist<52.){
+        for(int j=0;j<6;j++){
+          if(j>=shadowCount)break;
+          vec4 car=silhouettes[j];
+          vec2 d=world.xz-car.xy;
+          if(dot(d,d)>430.)continue;
+          vec2 rear=vec2(-car.w,car.z);
+          float behind=dot(d,rear)-2.23;
+          float lateral=dot(d,car.zw);
+          if(behind>-.25&&behind<10.){
+            vec3 data=motion[j].xyz;
+            vec2 center=car.xy+rear*2.23;
+            vec2 a=center+car.zw*.63, b=center-car.zw*.63;
+            float h=data.x+.76-2.23*motion[j].w;
+            float brake=streak(vec3(a.x,h,a.y),n,jitter)+streak(vec3(b.x,h,b.y),n,jitter);
+            c+=vec3(1.,.018,.006)*brake*(.54+.58*data.z)*rough*(wet?1.:.42)*(1.-smoothstep(4.,10.,behind));
+          }
+          if(behind< -4.5){
+            float ahead=-behind-4.5;
+            float beam=1.-smoothstep(.54,2.4+.148*ahead,abs(lateral));
+            c+=vec3(.82,.92,1.)*beam*.22*smoothstep(.0,3.,ahead)*(1.-smoothstep(6.,16.,ahead));
+          }
+        }
+      }
+      return c;
     }
     void main(){
       vec3 look=world-cameraPosition;
@@ -113,6 +218,7 @@ export function roadSurface(track: Track, art: Art, light: Lighting) {
       vec3 c=paint*tint*(1.-.15*shade);
       c+=sunColor*spec*lit*(.16+grit*.8+grazing*.45)*(1.-curb*.75);
       c+=hazeColor*grazing*(.062+.044*lit);
+      if(sceneId>=3)c=evening(paint,n,dir,distanceToEye,grit,shade,curb,marking);
       c*=1.-.28*smoothstep(.88,2.,edge);
       gl_FragColor=vec4(atmosphere(c,dir,distanceToEye),1.);
     }`,

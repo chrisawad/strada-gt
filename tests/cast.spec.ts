@@ -176,7 +176,10 @@ test('the game sends only display frames to Cast, resumes its own session and st
   await display.close()
 })
 
-test('the phone recovers a single view on a TV still running the previous receiver', async ({ page, context }) => {
+test('the phone recovers a single view on a TV still running the previous receiver', async ({
+  page,
+  context,
+}) => {
   test.skip(!process.env.VITE_CAST_APP_ID, 'No native Cast app configured')
   const display = await context.newPage()
   await display.route('https://www.gstatic.com/cast/sdk/libs/caf_receiver/**', (r) =>
@@ -290,9 +293,28 @@ for (const light of [false, true]) {
         await expect(page.locator('.driver b')).toHaveText(['Ari', 'Leo', 'Eva', 'Lin', 'Jay'])
         expect(reloads).toEqual([])
       }
-      await send(page, { ...five, revision: 6, stage: 'results' })
+      const results = {
+        ...five,
+        revision: 6,
+        stage: 'results',
+        cars: five.cars.map((car, i) => ({ ...car, finish: i === 4 ? 0 : 86 - i })),
+      }
+      await send(page, results)
       await expect(page.locator('h1')).toHaveText('Race results')
       await expect(page.locator('li')).toHaveCount(5)
+      await expect(page.locator('.seat')).toHaveCount(0)
+      await expect(page.locator('#screen canvas')).toBeVisible()
+      await expect(page.locator('.drivers li strong')).toHaveText([
+        '01:23.000',
+        '01:24.000',
+        '01:25.000',
+        '01:26.000',
+        'DNF',
+      ])
+      // Keep-alive snapshots must not put the cars back on the line.
+      const first = await page.screenshot()
+      await send(page, { ...results, revision: 7 })
+      await expect.poll(async () => first.equals(await page.screenshot())).toBe(false)
       await page.evaluate(() => (window as any).leave())
       await expect(page.locator('h1')).toContainText('Waiting')
       await expect(page.locator('li,canvas')).toHaveCount(0)

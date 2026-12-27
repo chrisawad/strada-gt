@@ -111,21 +111,26 @@ function integrate(c: Car, u: Controls, track: Track, assist: boolean, model: nu
   c.rpm = damp(c.rpm, clamp(revs * 8420 + u.throttle * 560, 1050 + u.throttle * 2100, 8680), 18, step)
   const oversteer = u.handbrake && v > 10
   const sliding = !classic && oversteer && Math.abs(c.steer) > 0.08 && u.brake < 0.1
+  const driftZone = sliding && track.info.id === 'harbor'
   // Trail the throttle in a slide. The service brake always cuts the throttle.
-  const gas = sliding ? u.throttle * 0.42 : c.braking || (!classic && u.brake > 0.04) ? 0 : u.throttle
+  const gas = sliding
+    ? u.throttle * (driftZone ? 0.64 : 0.42)
+    : c.braking || (!classic && u.brake > 0.04)
+      ? 0
+      : u.throttle
   const force = (c.shift > 0 ? 0.16 : 1) * gas * (10.65 - 0.075 * v) * (1 - 0.19 * Math.pow(revs - 0.74, 2))
   const drag = 0.57 + 0.00081 * v * v + (1 - gas) * 0.88 + (onDirt ? v * 0.296 + 1.6 : 0)
   const accel =
     force -
     drag -
     9.81 * f.slope -
-    (classic ? 17.8 : 19.5) * u.brake -
-    (u.handbrake ? 7 : 0) +
+    (classic ? 17.8 : 19.5) * track.grip * u.brake -
+    (driftZone ? 4.65 : u.handbrake ? 7 : 0) +
     c.drafting * gas * (1.4 + v * 0.025)
   c.speed = v === 0 && gas === 0 ? 0 : clamp(v + accel * step, 0, 86)
   c.accel = damp(c.accel, accel, 7, step)
 
-  const grip = (onDirt ? 15.5 : 23.5) + Math.min(5, v * v * 0.0011)
+  const grip = ((onDirt ? 15.5 : 23.5) + Math.min(5, v * v * 0.0011)) * track.grip
   const bend = f.curve / (1 - f.curve * c.x)
   const centrifugal = bend * v * v + f.bank * 9.81
   const steerPower = clamp(v / 15) * Math.min(grip, 10 + 0.31 * v)
@@ -137,7 +142,12 @@ function integrate(c: Car, u: Controls, track: Track, assist: boolean, model: nu
   // the tail more quickly than simply letting go of the steering button.
   const returning = classic ? (assist ? 2.9 : 2.1) : sliding ? 1.95 : c.yaw * u.steer < 0 ? 4.8 : 2.9
   c.yaw = clamp(c.yaw + (sideAccel / Math.max(8, v) - returning * c.yaw) * step, -0.47, 0.47)
-  c.slip = damp(c.slip, oversteer ? c.steer * 0.44 : (input / grip) * 0.051, oversteer ? 5.4 : 6.8, step)
+  c.slip = damp(
+    c.slip,
+    oversteer ? c.steer * (driftZone ? 0.53 : 0.44) : (input / grip) * 0.051,
+    oversteer ? 5.4 : 6.8,
+    step,
+  )
   c.roll = damp(c.roll, cornering / grip, 6, step)
   c.skid = damp(
     c.skid,
@@ -209,7 +219,7 @@ export function aheadLimit(track: Track, s: number, grip: number, vmax: number) 
   let curve = 0
   for (let i = 0; i < 225; i += 8) {
     const k = track.near(s + i).curve
-    const cap = Math.sqrt(grip / Math.max(0.0002, Math.abs(k)) + Math.max(0, i - 16) * 29)
+    const cap = Math.sqrt(track.grip * (grip / Math.max(0.0002, Math.abs(k)) + Math.max(0, i - 16) * 29))
     if (cap < target) {
       target = cap
       distance = i
@@ -219,11 +229,18 @@ export function aheadLimit(track: Track, s: number, grip: number, vmax: number) 
   return { speed: target, distance, curve }
 }
 
-export function botInput(c: Car, track: Track, cars: Car[], skill: number, lane: number): Controls {
+export function botInput(
+  c: Car,
+  track: Track,
+  cars: Car[],
+  skill: number,
+  lane: number,
+  cruise = false,
+): Controls {
   const v = c.speed
   const f = track.near(c.s)
   const future = track.near(c.s + v * 0.27)
-  const look = aheadLimit(track, c.s + 6, 10.5 + skill * 28, 47 + skill * 33)
+  const look = aheadLimit(track, c.s + 6, 10.5 + skill * 28, cruise ? 27 : 47 + skill * 33)
   let target = look.speed
   let goal = lane + Math.sin(c.s * 0.014 + 2 * lane) * 0.75 + clamp(future.curve * 180, -1.75, 1.75)
   for (const other of cars) {
@@ -248,7 +265,7 @@ export function botInput(c: Car, track: Track, cars: Car[], skill: number, lane:
   return {
     steer,
     throttle: clamp((target - v) * 0.4 + 0.31) * clamp(0.68 + 0.32 * skill + 0.16 * clamp(v / 60)),
-    brake: clamp((v - target) * 0.22),
+    brake: clamp((v - target) * 0.22, 0, cruise && look.speed >= 27 ? 0.22 : 1),
     handbrake: false,
   }
 }
@@ -337,6 +354,7 @@ function resolvePair(a: Car, b: Car, track: Track, prevA?: Position, prevB?: Pos
 
 export function contacts(cars: Car[], track: Track, previous?: Position[]) {
   for (const c of cars) {
+    if (c.finish) continue
     const drafting =
       c.speed > 22 &&
       cars.some((o) => {
@@ -359,6 +377,42 @@ export function contacts(cars: Car[], track: Track, previous?: Position[]) {
       }
     }
     if (!touching) break
+  }
+}
+
+// Results and replays always refer to the official cars. Their visual doubles
+// take over at the line, without generating another lap, input or network tick.
+export class Cooldown {
+  private cars = new Map<number, Car>()
+  private elapsed = 0
+
+  advance(field: Car[], track: Track, dt: number, all = false) {
+    const moving: Car[] = []
+    const visible = field.map((official) => {
+      if (!all && !official.finish) {
+        this.cars.delete(official.paint)
+        return official
+      }
+      let copy = this.cars.get(official.paint)
+      if (!copy) {
+        copy = cloneCar(official)
+        copy.finish = 0
+        this.cars.set(official.paint, copy)
+      }
+      moving.push(copy)
+      return copy
+    })
+    this.elapsed += Math.min(dt, 0.25)
+    while (this.elapsed + 1e-9 >= step) {
+      const inputs = moving.map((car) =>
+        botInput(car, track, moving, 0.16, car.paint % 2 ? 1.55 : -1.55, true),
+      )
+      const previous = moving.map(({ s, x }) => ({ s, x }))
+      moving.forEach((car, i) => integrate(car, inputs[i], track, true, handling))
+      contacts(moving, track, previous)
+      this.elapsed -= step
+    }
+    return visible
   }
 }
 
