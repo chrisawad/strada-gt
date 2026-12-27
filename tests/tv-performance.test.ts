@@ -107,6 +107,24 @@ test('Light recovers after a short overload and never drops below its minimum', 
   assert.deepEqual(tv.size, hd)
   assert.deepEqual(tv.stats, { fps: 30, updates: 20, view: 'Light' })
 })
+test('a steady 28 Hz display recovers even when a startup hitch spoils one window', () => {
+  for (const webgl of [true, false]) {
+    const startup = trial({ webgl })
+    startup.run(28, 2)
+    assert.equal(startup.stall(1044), undefined)
+    startup.run(28)
+    startup.stall(650)
+    assert.deepEqual(startup.run(28), [])
+    assert.deepEqual(startup.tv.size, hd)
+    // Force two genuine drops and wait at the device's measured ceiling.
+    const { tv, run } = trial({ webgl })
+    assert.deepEqual(run(12, 2), ['resize', 'resize'])
+    assert.equal(tv.size.height, 360)
+    run(28, 10)
+    assert.deepEqual(tv.size, hd)
+    assert.equal(tv.stats?.fps, 28)
+  }
+})
 test('a bad upgrade is rolled back, backed off, then capped for this layout', () => {
   const { tv, run } = trial({ surface: full })
   run(30, 3)
@@ -133,7 +151,7 @@ test('a failed upgrade waits for healthy time even across a second resolution dr
   assert.equal(tv.size.height, 900)
   run(12, 2)
   assert.equal(tv.size.height, 540)
-  run(28, 30)
+  run(27, 30)
   run(30, 5)
   assert.deepEqual(tv.size, hd)
   run(30, 18)

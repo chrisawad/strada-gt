@@ -109,12 +109,17 @@ export class TVPerformance {
     const { webgl, seats } = this.layout
     this.stats = { fps, updates: Math.round((1000 * this.updates) / duration), view: webgl ? '3D' : 'Light' }
     const late = this.stalls / this.frames
+    // An isolated pause can drag a whole window below 18 fps. Only cut
+    // immediately if multiple frames arrived late in that window.
+    const severe = fps < 18 && this.stalls >= 2
     this.frames = this.updates = this.stalls = 0
     this.start = now
     this.slow = fps < 27 || late > 0.16 ? this.slow + 1 : 0
-    this.stable = fps >= 29 && late <= 0.06 ? this.stable + 1 : 0
+    // A nominal 30 Hz display can deliver a very even 28 Hz. Let it probe
+    // higher too. Sporadic late frames still break the upgrade streak.
+    this.stable = fps >= 28 && late <= 0.06 ? this.stable + 1 : 0
 
-    if (fps < 18 || this.slow >= 2) {
+    if (severe || this.slow >= 2) {
       this.slow = this.stable = 0
       if (!this.position) return webgl ? 'fallback' : undefined
       // Discard an expensive trial quickly. Back off that particular size
