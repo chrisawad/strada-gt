@@ -22,36 +22,36 @@ import { delta } from '../src/game/math.ts'
 test('finished cars roll past the line without changing a result, lap, replay tick or active driver', () => {
   const track = getTrack('hakone')
   const pack = grid('Player', 0)
-  const first = pack[5]
+  const first = pack.at(-1)!
   Object.assign(first, { s: track.length + 0.1, speed: 52, laps: [98.28], finish: 98.28, ticks: 5897 })
   const official = pack.map(cloneCar)
   const view = new Cooldown()
   const tv = new Cooldown()
   let visible = view.advance(pack, track, 0)
-  assert.notEqual(visible[5], first)
+  assert.notEqual(visible.at(-1)!, first)
   assert.equal(visible[0], pack[0])
-  assert.equal(visible[5].s, first.s)
+  assert.equal(visible.at(-1)!.s, first.s)
   for (let i = 0; i < 8 * hz; i++) visible = view.advance(pack, track, step)
-  assert.ok(visible[5].s > first.s + 180)
-  assert.ok(visible[5].speed > 18 && visible[5].speed < 34)
-  assert.ok(Math.abs(visible[5].x) < track.info.width)
+  assert.ok(visible.at(-1)!.s > first.s + 180)
+  assert.ok(visible.at(-1)!.speed > 18 && visible.at(-1)!.speed < 34)
+  assert.ok(Math.abs(visible.at(-1)!.x) < track.info.width)
   let alternate = tv.advance(pack, track, 0)
   for (let i = 0; i < 8 * 24; i++) alternate = tv.advance(pack, track, 1 / 24)
   assert.deepEqual(alternate, visible)
   assert.deepEqual(pack, official)
-  const previous = visible[5].s
-  const next = view.advance([cloneCar(first), ...pack.slice(1, 4)], track, 0.05, true)
+  const previous = visible.at(-1)!.s
+  const next = view.advance([cloneCar(first), ...pack.slice(0, -1)], track, 0.05, true)
   assert.ok(next[0].s > previous && next[0].s < previous + 2)
-  assert.ok(next[1].s > pack[1].s)
+  assert.ok(next[1].s > pack[0].s)
   assert.equal(pack[1].finish, 0)
 })
 
 test('the remaining field can finish while the winner continues on a cooldown lap', () => {
   const track = getTrack('harbor')
   const pack = grid('Winner', 0)
-  const human = pack[5]
+  const human = pack.at(-1)!
   for (const [i, car] of pack.entries()) {
-    car.s = track.length - 75 + i * 15
+    car.s = track.length - (pack.length - 1 - i) * 15
     car.speed = 30
     car.ticks = 5880
   }

@@ -25,7 +25,7 @@ import { Input } from './input.ts'
 import type { Sound } from './sound.ts'
 import type { PhotoView, World } from '../render/world.ts'
 import type { Session } from '../online/session.ts'
-import { packetSize } from '../online/rules.ts'
+import { RacePrediction } from '../online/prediction.ts'
 
 export type Phase = 'loading' | 'waiting' | 'countdown' | 'running' | 'finished' | 'paused' | 'error'
 export type Reading = {
@@ -71,7 +71,7 @@ export class Run {
   private drift?: DriftScore
   private ghost: ReturnType<typeof getGhost> = null
   private ghostAt: ReturnType<typeof replayClock> = null
-  private outbox: number[] = []
+  private prediction?: RacePrediction
   private coastUntil = 0
   private record?: ReturnType<typeof saveResult>
   private pausedAt = 0
@@ -93,7 +93,8 @@ export class Run {
     const state = session?.view.race
     if (session && state) {
       this.player = cloneCar(state.cars[session.view.seat])
-      this.others = session.rivals()
+      this.others = state.cars.filter((_, i) => i !== session.view.seat).map(cloneCar)
+      this.prediction = new RacePrediction()
     } else if (profile.mode === 'Time trial') {
       this.player = makeCar(0, profile.name, profile.paint, true)
       this.ghost = getGhost(profile.track)
@@ -206,7 +207,7 @@ export class Run {
       dt,
       this.count,
       this.settings.reduced || !!photo,
-      !!(this.session || this.ghost || rolling),
+      !!(this.ghost || rolling),
       photo,
       undefined,
       finished,
@@ -338,15 +339,6 @@ export class Run {
         return
       }
       this.clock = online.elapsed()
-      // A host snapshot can compact the grid if another driver left while
-      // our last few inputs were in flight. Resume at its confirmed tick.
-      const confirmed = race.cars[online.view.seat]
-      if (confirmed.ticks !== this.player.ticks - this.outbox.length) {
-        this.player = cloneCar(confirmed)
-        this.outbox = []
-        this.input.enabled = !confirmed.finish && !document.querySelector('dialog[open]')
-      }
-      this.others = online.rivals()
     } else this.clock += dt
 
     const nextCount =
@@ -360,22 +352,31 @@ export class Run {
     const change = this.count !== nextCount
     if (change && nextCount >= 0) this.sound.beep(nextCount === 0)
     this.count = nextCount
-    const c = this.player
-    if (!c.finish) this.phase = this.clock < 0 ? 'countdown' : 'running'
+    if (!this.player.finish) this.phase = this.clock < 0 ? 'countdown' : 'running'
     const target = Math.max(0, Math.floor(this.clock * hz))
-    let ticks = target - c.ticks
-    // Coasting is tied to visibility and reconnects. A slow GPU can take
-    // multiple ticks to draw one frame while the driver is still in control.
     const bits = packInput(controls)
     const u = unpackInput(bits)
-    while (ticks-- > 0 && !c.finish) {
+    if (online && race && this.prediction) {
+      const seat = online.view.seat
+      const field = this.prediction.update(
+        race,
+        seat,
+        target,
+        bits,
+        this.coastUntil,
+        (packet) => online.transmit(packet),
+        this.drift ? (car) => this.drift!.tick(car, this.track.info.width) : undefined,
+      )
+      this.player = field[seat]
+      this.others = field.filter((_, i) => i !== seat)
+    }
+    const c = this.player
+    while (!online && c.ticks < target && !c.finish) {
       if (this.pack.length)
         stepPack(this.pack, c, u, this.track, this.laps, this.settings.assist, this.settings.difficulty)
       else {
-        const input = c.ticks < this.coastUntil ? neutral() : u
-        drive(c, input, this.track, this.laps, this.settings.assist)
-        if (online) this.outbox.push(input === u ? bits : packInput(input))
-        else if (this.tape.length < 54001) this.tape.push(bits)
+        drive(c, u, this.track, this.laps, this.settings.assist)
+        if (this.tape.length < 54001) this.tape.push(bits)
       }
       this.drift?.tick(c, this.track.info.width)
       const ghost = this.others[0]
@@ -388,10 +389,6 @@ export class Run {
           this.ghost.assist,
           this.ghost.model,
         )
-    }
-    if (online && (this.outbox.length >= packetSize || c.finish) && this.outbox.length) {
-      online.transmit(this.outbox)
-      this.outbox = []
     }
     const wet = this.track.info.weather === 'Rain'
     const storm = wet && !c.finish ? stormAt(this.clock) : undefined

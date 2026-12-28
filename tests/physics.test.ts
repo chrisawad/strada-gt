@@ -57,12 +57,13 @@ for (const circuit of circuits) {
     let previous = idle.finish
     for (const difficulty of difficulties) {
       const cars = grid('test', 0)
-      const human = cars[5]
-      for (let tick = 0; tick < 150 * hz && !cars.slice(0, 5).every((c) => !!c.finish); tick++) {
+      assert.equal(cars.length, 4)
+      const human = cars.at(-1)!
+      for (let tick = 0; tick < 150 * hz && !cars.slice(0, -1).every((c) => !!c.finish); tick++) {
         stepPack(cars, human, neutral(), t, 1, true, difficulty)
       }
-      assert.equal(human.s, -41)
-      const rivals = cars.slice(0, 5)
+      assert.equal(human.s, -33)
+      const rivals = cars.slice(0, -1)
       assert.ok(rivals.every((c) => c.finish > 0))
       const first = Math.min(...rivals.map((c) => c.finish))
       assert.ok(first < previous)
@@ -182,7 +183,7 @@ test('a bump across the lap seam counts only the distance travelled after impact
 test('an overtaking run stays continuous through the Red Canyon pack', () => {
   const t = getTrack('canyon')
   const cars = grid('You', 6)
-  const player = cars[5]
+  const player = cars.at(-1)!
   let hit = false
   for (let i = 0; i < 720; i++) {
     const before = cars.map((c) => c.x)

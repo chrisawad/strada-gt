@@ -184,7 +184,7 @@ export function CastButton({ compact = false }: { compact?: boolean }) {
             <>
               <p>
                 Cast from one device. The TV shows a single view in solo races and splits the screen for up to
-                six drivers in multiplayer.
+                four drivers in multiplayer.
               </p>
               {native === 'unavailable' ? (
                 <p className="hint">

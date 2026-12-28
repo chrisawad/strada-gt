@@ -7,7 +7,8 @@ import { once } from 'node:events'
 const live = process.env.RACE_URL
 const full = !!process.env.FINISH_RACE
 const circuit = process.env.RACE_TRACK || 'riviera'
-const six = !!process.env.SIX_DRIVERS
+const four = !!process.env.FOUR_DRIVERS
+const contact = !live && !!process.env.CONTACT_RACE
 const errors = []
 const useChrome = !!process.env.USE_CHROME
 const sites = []
@@ -38,7 +39,7 @@ const wait = { timeout: 58000 }
 async function enter(url, name, paint) {
   const page = await browser.newPage({
     serviceWorkers: 'block',
-    viewport: six ? { width: 496, height: 284 } : { width: 854, height: 480 },
+    viewport: four ? { width: 496, height: 284 } : { width: 854, height: 480 },
     reducedMotion: 'reduce',
   })
   page.setDefaultTimeout(58000)
@@ -50,8 +51,8 @@ async function enter(url, name, paint) {
   page.on('console', (m) => {
     if (m.type() === 'error' && m.text().includes('THREE.')) errors.push(m.text())
   })
-  if (six) {
-    // Leave GPU time for all six clients on the same machine. This does not
+  if (four) {
+    // Leave GPU time for all four clients on the same machine. This does not
     // change the fixed simulation step, network clock or the TV's frame rate.
     await page.addInitScript(() => {
       const request = window.requestAnimationFrame.bind(window)
@@ -85,8 +86,9 @@ async function enter(url, name, paint) {
       laps: full ? 1 : 3,
       track: circuit,
       throttle: 'Auto',
-      quality: process.env.SAVE_RACE ? 'High' : paint === 0 ? 'Very Low' : 'Low',
+      quality: process.env.SAVE_RACE ? 'High' : contact || paint === 0 ? 'Very Low' : 'Low',
       sound: paint < 2,
+      reduced: !contact,
       camera: paint === 0 ? 'Hood' : 'Chase',
       touch: paint === 0,
     },
@@ -150,9 +152,10 @@ async function room(url) {
     await expect(a.locator('.roster li')).toHaveCount(2)
     console.log('PASS  Reload and resume the same seat')
   }
-  if (!live || six) {
+  if (contact) return contactRace(a, b)
+  if (!live || four) {
     const friends = []
-    for (const [i, name] of ['Casey', 'Dani', 'Ellis', 'Frankie'].entries()) {
+    for (const [i, name] of ['Casey', 'Dani'].entries()) {
       const guest = await enter(url, name, i + 2)
       await click(guest, 'Multiplayer')
       await click(guest, /Join a friend/i)
@@ -162,17 +165,25 @@ async function room(url) {
       await expect(guest.locator('.roster li.self')).toContainText(name, wait)
       friends.push(guest)
     }
-    await expect(b.locator('.roster li')).toHaveCount(6, wait)
-    if (six) {
-      await sixDriverRace(a, friends)
+    await expect(b.locator('.roster li')).toHaveCount(4, wait)
+    if (!live) {
+      const fifth = await enter(url + '#room=' + code, 'Ellis', 4)
+      await click(fifth, 'Join race')
+      await expect(fifth.getByText(/room is full/i)).toBeVisible(wait)
+      await expect(a.locator('.roster li')).toHaveCount(4)
+      await fifth.close()
+      console.log('PASS  A fifth driver is refused without disrupting the four-player grid')
+    }
+    if (four) {
+      await fourDriverRace(a, b, friends)
       return [a, b]
     }
     for (const guest of friends) {
       await click(guest, 'Leave')
-      await expect(a.locator('.roster li')).toHaveCount(5 - friends.indexOf(guest), wait)
+      await expect(a.locator('.roster li')).toHaveCount(3 - friends.indexOf(guest), wait)
       await guest.close()
     }
-    console.log('PASS  Six private seats, typed code and driver departures')
+    console.log('PASS  Four private seats, typed code and driver departures')
     if (!full) {
       // Exercise a very slow, still visible renderer. Keep network delivery,
       // the clock and the game itself unmodified during this regression check.
@@ -329,10 +340,10 @@ async function room(url) {
   console.log('PASS  Return to grid, leave and close')
   return [a, b]
 }
-async function sixDriverRace(host, friends) {
-  const names = ['Ariel', 'Blair', 'Casey', 'Dani', 'Ellis', 'Frankie']
+async function fourDriverRace(host, second, friends) {
+  const names = ['Ariel', 'Blair', 'Casey', 'Dani']
   // Two earlier seats leaving will change this guest's seat number twice.
-  const caster = friends[2]
+  const caster = friends[1]
   await click(caster, 'Cast')
   await click(caster, 'Pair TV browser')
   const viewer = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 } })
@@ -348,26 +359,26 @@ async function sixDriverRace(host, friends) {
   await expect
     .poll(async () => {
       const speeds = await viewer.locator('.speed').allTextContents()
-      return speeds.length === 6 && speeds.every((speed) => Number.parseInt(speed) > 61)
+      return speeds.length === 4 && speeds.every((speed) => Number.parseInt(speed) > 61)
     }, wait)
     .toBeTruthy()
   const saved = await burst(caster)
-  const levels = names.map((name) => name === 'Ellis' ? saved : '100%')
+  const levels = names.map((name) => name === 'Dani' ? saved : '100%')
   await expect(viewer.locator('.nos-gauge span')).toHaveText(levels, wait)
-  if (process.env.SAVE_CAST) await viewer.screenshot({ path: 'screenshots/nos-six-drivers.jpg', quality: 95 })
-  console.log('PASS  All six players racing on a TV paired by link from the fifth driver')
-  for (const guest of friends.slice(0, 2)) {
+  if (process.env.SAVE_CAST) await viewer.screenshot({ path: 'screenshots/nos-four-drivers.jpg', quality: 95 })
+  console.log('PASS  All four players racing on a TV paired by link from the fourth driver')
+  for (const guest of [friends[0], second]) {
     await click(guest, 'Race menu')
     await click(guest, 'Leave room')
-    names.splice(2, 1)
-    levels.splice(2, 1)
+    names.splice(-2, 1)
+    levels.splice(-2, 1)
     await expect(viewer.locator('.driver b')).toHaveText(names, wait)
     await expect(viewer.locator('.nos-gauge span')).toHaveText(levels, wait)
   }
   await viewer.setViewportSize({ width: 768, height: 1024 })
   await expect.poll(async () => (await viewer.locator('.seat').first().boundingBox())?.height).toBe(512)
   await expect(viewer.locator('.driver b')).toHaveText(names, wait)
-  console.log('PASS  Five and four drivers after two departures, then portrait orientation')
+  console.log('PASS  Three and two drivers after two departures, then portrait orientation')
   await click(host, 'Race menu')
   await click(host, /End race for everyone/)
   await expect(viewer.locator('#screen h1')).toHaveText('Starting grid', wait)
@@ -377,6 +388,48 @@ async function sixDriverRace(host, friends) {
   await expect(viewer.locator('.drivers')).toHaveCount(0)
   console.log('PASS  Disconnect initiated by TV')
   await click(host, 'Leave')
+}
+
+async function contactRace(a, b) {
+  // Press both steering keys before the lights go out. Independent ghosts
+  // would pass through one another and reach the opposite sides of the road.
+  const drivers = [a, b]
+  const keys = ['ArrowRight', 'ArrowLeft']
+  await click(a, /Start race/i)
+  await Promise.all(
+    drivers.map(async (page, i) => {
+      await expect(page.locator('.dash')).toBeVisible(wait)
+      await page.locator('.dash').evaluate((dash) => {
+        window.impact = 0
+        new MutationObserver(() => {
+          const hit = Number(dash.style.getPropertyValue('--hit'))
+          if (hit > window.impact) window.impact = hit
+        }).observe(dash, { attributes: true, attributeFilter: ['style'] })
+      })
+      await page.keyboard.down(keys[i])
+    }),
+  )
+  const state = await a.waitForFunction(() => {
+    for (const key of Object.keys(sessionStorage)) {
+      if (!key.startsWith('strada-gt:')) continue
+      const { cars, stage } = JSON.parse(sessionStorage.getItem(key))
+      if (stage === 'racing' && cars?.[0].ticks >= 120)
+        return cars.map(({ ticks, x, s }) => ({ ticks, x, s }))
+    }
+  }, null, { timeout: 20000 })
+  const [left, right] = await state.jsonValue()
+  expect(left.ticks).toBe(right.ticks)
+  expect(left.x).toBeLessThan(0)
+  expect(right.x).toBeGreaterThan(0)
+  expect(right.x - left.x).toBeCloseTo(2.04, 2)
+  expect(Math.abs(left.s - right.s)).toBeLessThan(1)
+  const impacts = await Promise.all(drivers.map((page) => page.evaluate(() => window.impact)))
+  console.log('Two drivers steering into contact', { left, right, impacts })
+  for (const impact of impacts) expect(impact).toBeGreaterThan(0)
+  if (process.env.SAVE_CONTACT)
+    await b.screenshot({ path: 'screenshots/multiplayer-contact.jpg', quality: 95 })
+  await Promise.all(drivers.map((page, i) => page.keyboard.up(keys[i])))
+  console.log('PASS  Both drivers register the same sideswipe, staying one car width apart')
 }
 
 async function match([a, b]) {
@@ -409,7 +462,7 @@ try {
     ],
   })
   const drivers = await room(url)
-  if (!live && !six) await match(drivers)
+  if (!live && !four && !contact) await match(drivers)
   expect(errors).toEqual([])
 } catch (e) {
   console.error(e)

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, Copy, Earth, KeyRound, LogOut, Plus, Share2, Users, WifiOff } from 'lucide-react'
 import { drawInviteQR, inviteURL, isRoomCode, shareInvite } from '@chrisawad/multiplayer/invite'
 import { getTrack } from '../game/tracks.ts'
-import { paints } from '../game/drive.ts'
+import { maxDrivers, paints } from '../game/drive.ts'
 import { validName, type Profile } from '../game/profile.ts'
 import type { JoinRequest, RoomView, Session } from '../online/session.ts'
 import { Choice, DriverName, Modal, Paints, type Preferences } from './Dialogs.tsx'
@@ -63,7 +63,7 @@ export function Online({
       {step === 'choose' ? (
         <>
           <p className="hint">
-            Race together in real time. In online races, cars can pass through each other.
+            Race side by side, slipstream on the straights and watch for contact in the corners.
           </p>
           {resume && (
             <button className="primary flat" disabled={!live} onClick={resume}>
@@ -74,7 +74,7 @@ export function Online({
             <button className="choice-row" disabled={!live} onClick={() => setStep('create')}>
               <Plus />
               <span>
-                Host a race<small>Invite up to five friends.</small>
+                Host a race<small>Invite up to three friends.</small>
               </span>
               <ArrowRight />
             </button>
@@ -281,7 +281,7 @@ export function Lobby({
                 <h2>
                   Drivers{' '}
                   <span>
-                    {seats.length} / {room.public ? 2 : 6}
+                    {seats.length} / {room.public ? 2 : maxDrivers}
                   </span>
                 </h2>
                 <ol>

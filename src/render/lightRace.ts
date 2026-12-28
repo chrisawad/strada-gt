@@ -77,9 +77,8 @@ export class DriverView {
   }
 
   rival(c: Car, other: Car, gap: number, p: Point, w: number, h: number) {
-    if (!this.noContact) return 1
     const separation = Math.hypot(gap * 0.51, other.x - c.x)
-    const opacity = clamp((separation - 1.15) / 1.17)
+    const opacity = this.noContact ? clamp((separation - 1.15) / 1.17) : 1
     if (opacity > 0.25 && gap > 0 && gap <= 90) {
       this.labels.set(other.paint, {
         x: (100 * p.x) / w,

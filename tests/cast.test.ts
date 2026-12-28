@@ -54,10 +54,12 @@ test('receiver drops invalid or private fields and accepts a real race through t
   ])
     assert.equal(validFrame({ ...frame, ...extra }), false)
   const pack = grid('Jo', 0)
+  assert.equal(pack.length, 4)
+  const player = pack.at(-1)!
   const track = getTrack('riviera')
-  for (let tick = 0; tick < 10000 && !pack[5].finish; tick++) {
-    stepPack(pack, pack[5], { ...neutral(), throttle: 1 }, track, 1, true, 'Sport')
+  for (let tick = 0; tick < 10000 && !player.finish; tick++) {
+    stepPack(pack, player, { ...neutral(), throttle: 1 }, track, 1, true, 'Sport')
     if (tick % 4 === 0) assert.ok(validFrame({ ...frame, cars: pack.map(publicCar) }))
   }
-  assert.ok(pack[5].finish)
+  assert.ok(player.finish)
 })

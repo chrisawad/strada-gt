@@ -27,9 +27,9 @@ Turn on **Reduce motion** in **Settings** to disable lightning flashes on your d
 
 The **speedometer** shows road speed with a needle and a digital readout. Choose km/h or mph in **Settings** to change both. The lights above the hub follow engine revs and the gear indicator turns red just before an automatic upshift. On TV, larger one- and two-driver views get the speed dial. Smaller split-screen views keep the digital readout.
 
-- **Race** puts five computer drivers on the grid. Follow another car closely on a straight to gain speed in its slipstream. Brake before tight corners and stay off the dirt.
+- **Race** starts you behind three computer drivers, with nine metres between the staggered grid positions. Follow another car closely on a straight to gain speed in its slipstream. Brake before tight corners and stay off the dirt.
 - **Time trial** records a standing-start lap. Your fastest run comes back as a ghost. The split next to your best time compares the two cars at the same point on the circuit. A negative split means you're ahead.
-- **Multiplayer** lets one driver create a private race for up to six people including the host. Friends can scan the QR code, open a room link or type the five-character code. A public match pairs two drivers who chose the same circuit and lap count. The host starts once everyone is connected. In online races cars can pass through each other, so connection timing can't change the result of a collision.
+- **Multiplayer** lets one driver create a private race for up to four people including the host. Friends can scan the QR code, open a room link or type the five-character code. A public match pairs two drivers who chose the same circuit and lap count. The host starts once everyone is connected. All drivers start equally far from the line with space between their cars. Bumper contact, side scrapes and slipstreaming work just as they do in solo races.
 
 | Action | Keyboard | Touch | Standard gamepad |
 | --- | --- | --- | --- |
@@ -61,7 +61,7 @@ Pause a solo race and choose **Photo mode** to orbit the car. Drag, use the arro
 
 ## Race on a TV
 
-Choose **Cast** on the home screen, in the lobby or from the race menu. In Chrome on Android or desktop, choose **Choose TV** and select your Cast display. Just one player needs to cast. Start or join a race on each device as usual. Solo racing fills the TV. Multiplayer splits it into two to six independent chase cameras in starting grid order. Sound and controls stay on each player's device.
+Choose **Cast** on the home screen, in the lobby or from the race menu. In Chrome on Android or desktop, choose **Choose TV** and select your Cast display. Just one player needs to cast. Start or join a race on each device as usual. Solo racing fills the TV. Multiplayer splits it into two to four independent chase cameras in starting grid order. Sound and controls stay on each player's device.
 
 For a solo race, tap **Continue** and then **Start race** on the phone. The TV should show the selected circuit before the countdown. The phone checks that the TV accepted a game update and resends it if needed. If the TV falls behind, open **Manage Cast** in the race menu and use **Sync TV** when offered. To refresh a TV still showing an earlier version, stop casting and choose the display again.
 
@@ -95,7 +95,9 @@ The top-bar **Share** button sends the game link. **Share invite** inside a priv
 
 The game uses the [shared multiplayer package](https://github.com/chrisawad/Tic-Tac-Toe/tree/2bbcbc818d911da6bfd7590dccb96f2b6455c509/src/multiplayer) pinned to a commit. Signaling and a compatible relay help browsers establish WebRTC data channels. Direct connections can reveal network addresses to the other participants. GitHub Pages serves static files. There is no central race server or global score database.
 
-The host checks the sending seat, race, input range and time window, then replays the controls in the same fixed-step simulation. Keep the hosts and drivers connected and the game in the foreground. An online menu leaves the race clock running. Other drivers get up to 35 seconds to finish after the leader. A race ends after 15 minutes at the latest. Connectivity depends on the participating browsers, their networks and signaling or relay availability.
+The host checks each driver’s controls and sends accepted inputs to everyone in the same order. Each device moves the whole field together at 60 ticks per second, resolves contact, then checks the finish line. Your device predicts the next few ticks so steering responds immediately. The host periodically sends the full field to keep different browsers in sync. If a driver falls more than 0.8 seconds behind, their car coasts until the controls catch up.
+
+Keep the host and drivers connected and the game in the foreground. An online menu leaves the race clock running. Other drivers get up to 35 seconds to finish after the leader. A race ends after 15 minutes at the latest. Connectivity depends on the participating browsers, their networks and signaling or relay availability.
 
 ## Development
 
@@ -119,7 +121,7 @@ pnpm test:network
 pnpm preview
 ```
 
-The production build includes a content-versioned service worker and third-party notices. The browser tests exercise the release at a project subpath. Network tests build an isolated client under `.qa/` and start a temporary loopback signaling server. They never advertise a test room to live players. Set `FINISH_RACE=1` to drive all the way to results, or `SIX_DRIVERS=1` to test six racing clients and a separate TV as drivers leave. Set `USE_CHROME=1` for a locally installed Chrome. An optional `RACE_URL` targets an existing release and limits the network test to its own private room.
+The production build includes a content-versioned service worker and third-party notices. The browser tests exercise the release at a project subpath. Network tests build an isolated client under `.qa/` and start a temporary loopback signaling server. They never advertise a test room to live players. Set `CONTACT_RACE=1` for a two-browser sideswipe test, `FINISH_RACE=1` to drive all the way to results, or `FOUR_DRIVERS=1` to test four racing clients and a separate TV as drivers leave. Set `USE_CHROME=1` for a locally installed Chrome. An optional `RACE_URL` targets an existing release and limits the network test to its own private room.
 
 ## Deployment
 

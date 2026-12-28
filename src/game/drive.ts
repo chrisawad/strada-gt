@@ -3,6 +3,7 @@ import type { Track } from './tracks.ts'
 
 export const hz = 60
 export const step = 1 / hz
+export const maxDrivers = 4
 export type Controls = {
   steer: number
   throttle: number
@@ -32,8 +33,8 @@ export function makeCar(grid: number, name: string, paint: number, solo = false)
   return {
     name,
     paint,
-    s: solo ? -5 : -6 - 7 * grid,
-    x: solo ? 0 : grid % 2 === 0 ? 2.35 : -2.35,
+    s: solo ? -5 : -6 - 9 * grid,
+    x: solo ? 0 : grid % 2 === 0 ? 2.65 : -2.65,
     speed: 0,
     yaw: 0,
     steer: 0,
@@ -448,9 +449,28 @@ export class Cooldown {
 
 export function grid(name: string, paint: number) {
   const others = paints.map((_, i) => i).filter((i) => i !== paint)
-  const cars = ['Sofia', 'Lucas', 'Mika', 'Alex', 'Nico'].map((n, i) => makeCar(i, n, others[i]))
-  return [...cars, makeCar(5, name, paint)]
+  const cars = ['Sofia', 'Lucas', 'Mika'].map((n, i) => makeCar(i, n, others[i]))
+  return [...cars, makeCar(cars.length, name, paint)]
 }
+// Move the whole field at the same tick, resolve contact, then check the
+// finish line. Both solo and network races use this exact order.
+export function stepField(
+  cars: Car[],
+  inputs: Controls[],
+  track: Track,
+  laps: number,
+  assists: boolean[],
+) {
+  const previous = cars.map(({ s, x }) => ({ s, x }))
+  cars.forEach((c, i) => {
+    if (!c.finish) integrate(c, inputs[i], track, assists[i], handling)
+  })
+  contacts(cars, track, previous)
+  cars.forEach((c, i) => {
+    if (!c.finish) finishStep(c, previous[i].s, track.length, laps)
+  })
+}
+
 export function stepPack(
   cars: Car[],
   player: Car,
@@ -468,17 +488,9 @@ export function stepPack(
           c,
           track,
           cars,
-          base + [0.11, 0.022, 0.08, -0.03, 0.05][i],
-          [1.35, -1.6, 2.3, -2.15, 0.1][i],
+          base + [0.11, 0.022, 0.08][i],
+          [1.35, -1.6, 2.3][i],
         ),
   )
-  const previous = cars.map(({ s, x }) => ({ s, x }))
-  cars.forEach((c, i) => {
-    if (!c.finish) integrate(c, inputs[i], track, c === player ? assist : true, handling)
-  })
-  contacts(cars, track, previous)
-  // Count crossings only after the bumpers have separated.
-  cars.forEach((c, i) => {
-    if (!c.finish) finishStep(c, previous[i].s, track.length, laps)
-  })
+  stepField(cars, inputs, track, laps, cars.map((c) => c !== player || assist))
 }

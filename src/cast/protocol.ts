@@ -107,6 +107,7 @@ export function validFrame(input: unknown): input is Frame {
     between(v.time, 0, 86400) &&
     Array.isArray(v.cars) &&
     v.cars.length > 0 &&
+    // Receivers can still display a six-car field from an older installed sender.
     v.cars.length <= 6 &&
     v.cars.every(validCar)
   )

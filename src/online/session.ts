@@ -1,13 +1,10 @@
 import { createGroupMultiplayer, type GroupJoin, type GroupResponse } from '@chrisawad/multiplayer/group'
 import { read, roomKey, write } from '../game/profile.ts'
-import { cloneCar, drive, hornBit, hz, unpackInput, type Car } from '../game/drive.ts'
+import { hornBit, hz, type Car } from '../game/drive.ts'
 import { clamp, delta } from '../game/math.ts'
-import { getTrack } from '../game/tracks.ts'
 import {
   applyPacket,
-  retainSentDriver,
   raceRules,
-  packetSize,
   maxTime,
   type Pedals,
   type RaceState,
@@ -46,7 +43,7 @@ export class Session {
   private retryTimer = 0
   private attempts = 0
   private local: RaceState | null = null
-  private lastPacket: number[] = []
+  private lastSave = 0
   private honking: number[] = []
   private request: JoinRequest
   private config: RaceSettings
@@ -112,7 +109,7 @@ export class Session {
       this.update({ message: 'Trying a backup connection…' })
     })
   }
-  private receive = (event: GroupResponse<RaceProtocol>, pending?: Pedals[]) => {
+  private receive = (event: GroupResponse<RaceProtocol>) => {
     if (this.ended) return
     switch (event.type) {
       case 'error':
@@ -139,20 +136,21 @@ export class Session {
           this.local.cars.length !== event.race.cars.length ||
           this.local.stage !== event.race.stage
         ) {
-          this.lastPacket = []
           this.honking = []
         }
         const seat = event.seat ?? this.view.seat
-        if (!pending && this.local && this.view.status === 'connected' && seat === this.view.seat)
-          retainSentDriver(this.local, event.race, seat)
         this.local = event.race
-        if (pending) for (const p of pending) applyPacket(this.local, seat, p)
         this.update({ status: 'connected', message: '', race: this.local, seat })
         break
       }
       case 'pedals':
         if (this.local && applyPacket(this.local, event.seat, event)) {
-          this.lastPacket[event.seat] = event.inputs.at(-1)!
+          // Ordered room events, unlike the fast stream, do not schedule
+          // a save. Keep a recent recovery point on the host.
+          if (this.view.seat === 0 && performance.now() - this.lastSave >= 500) {
+            this.lastSave = performance.now()
+            this.save()
+          }
           if (
             !document.hidden &&
             event.inputs.some((n) => n & hornBit) &&
@@ -191,47 +189,9 @@ export class Session {
   elapsed() {
     return this.local ? Math.min(maxTime, this.now() - this.local.startAt) / 1000 : 0
   }
-  transmit(inputs: number[]) {
-    const r = this.local
-    const seat = this.view.seat
-    const c = r?.cars[seat]
-    if (!r || !c || r.stage !== 'racing' || c.finish || !inputs.length || this.view.status !== 'connected')
-      return
-    for (let i = 0; i < inputs.length && !c.finish; i += packetSize * 4) {
-      const packet: Pedals = {
-        type: 'pedals',
-        heat: r.heat,
-        seat,
-        from: c.ticks,
-        inputs: inputs.slice(i, i + packetSize * 4),
-      }
-      if (!applyPacket(r, seat, packet)) break
-      this.link?.send(packet)
-    }
-    if (c.finish) this.command('finish')
-  }
-  // Predict at most a fraction of a second. A late packet replaces the
-  // prediction before the next frame. Predictions never count towards results.
-  rivals(): Car[] {
-    const r = this.local
-    if (!r) return []
-    return r.cars.flatMap((source, i) => {
-      if (i === this.view.seat) return []
-      const car = cloneCar(source)
-      const lag = Math.floor(this.elapsed() * hz) - car.ticks
-      const last = this.lastPacket[i]
-      if (last !== undefined && car.ticks && lag > 0 && lag < 28) {
-        const u = unpackInput(last)
-        for (let n = 0; n < clamp(lag, 0, 12) && !car.finish; n++)
-          drive(car, u, getTrack(r.track), r.laps, r.drivers[i].assist)
-        if (!source.finish) car.finish = 0
-        // Extrapolate motion only. A delayed release packet must never
-        // make a rival's TV gauge appear to spend and then regain charge.
-        car.nos = source.nos
-        car.boosting = source.boosting
-      }
-      return [car]
-    })
+  transmit(packet: Pedals) {
+    if (this.view.status === 'connected' && this.local?.stage === 'racing')
+      this.link?.send({ type: 'action', action: packet })
   }
   hornVolume(listener: Car, length: number) {
     const race = this.local

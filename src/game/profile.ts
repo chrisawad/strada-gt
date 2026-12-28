@@ -34,7 +34,10 @@ export type Profile = {
 }
 
 const prefix = 'strada-gt:v1:'
-export const roomKey = 'resume:' + handling
+// Contact races and older non-contact clients cannot share a simulation.
+// Keep time-trial recordings on their original handling version.
+export const roomVersion = handling + '-contact-1'
+export const roomKey = 'resume:' + roomVersion
 export function read(key: string, tab = false) {
   try {
     const raw = (tab ? sessionStorage : localStorage).getItem(prefix + key)

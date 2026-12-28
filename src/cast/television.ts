@@ -583,7 +583,7 @@ export class Television {
           dt,
           results ? -1 : v.count,
           false,
-          v.mode !== 'Race' || cars !== drawn,
+          v.mode === 'Time trial' || cars !== drawn,
           undefined,
           cell,
           results,
