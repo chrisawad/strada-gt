@@ -1,3 +1,4 @@
+import { placeLabels, type LabelSizes } from './driverLabels.ts'
 import { Finish } from './Finish.tsx'
 import { CastButton } from './Cast.tsx'
 import {
@@ -82,6 +83,35 @@ function MiniMap({ track, r }: { track: Track; r: Reading }) {
     </svg>
   )
 }
+function DriverLabels({ labels }: { labels: Reading['labels'] }) {
+  const layer = useRef<HTMLDivElement>(null)
+  const [sizes, measure] = useState<LabelSizes>()
+  const names = labels.map((l) => l.name).join('\n')
+  useLayoutEffect(() => {
+    const box = layer.current!
+    // Measure when a tag appears or a font or screen size changes. Never
+    // force layout every time a moving car projects to a new position.
+    const resize = new ResizeObserver(() => {
+      const tags = new Map<string, { width: number; height: number }>()
+      for (const tag of box.querySelectorAll('span'))
+        tags.set(tag.textContent!, { width: tag.offsetWidth, height: tag.offsetHeight })
+      measure({ width: box.clientWidth, height: box.clientHeight, tags })
+    })
+    resize.observe(box)
+    for (const tag of box.children) resize.observe(tag)
+    return () => resize.disconnect()
+  }, [names])
+  return (
+    <div className="driver-labels" ref={layer}>
+      {(sizes ? placeLabels(labels, sizes) : labels).map((label) => (
+        <span className="driver-label" key={label.name} style={{ top: label.y + '%', left: label.x + '%' }}>
+          {label.name}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 function Dial({ r, p }: { r: Reading; p: Profile }) {
   const dial = useRef<HTMLDivElement>(null)
   const update = useRef<ReturnType<typeof mountSpeedometer> | null>(null)
@@ -395,15 +425,7 @@ export function Race({
                 {r.drift.multiplier > 1 && <strong>×{r.drift.multiplier}</strong>}
               </div>
             )}
-            {r.labels.map((label) => (
-              <span
-                className="driver-label"
-                key={label.name}
-                style={{ top: label.y + '%', left: label.x + '%' }}
-              >
-                {label.name}
-              </span>
-            ))}
+            {r.labels.length > 0 && <DriverLabels labels={r.labels} />}
             <div className="announcement" role="status">
               {r.count >= 0 ? (
                 <strong className={'count' + (r.count === 0 ? ' green' : '')} key={r.count}>

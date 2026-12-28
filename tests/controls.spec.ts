@@ -252,13 +252,19 @@ test('optional tilt drifting leaves normal turns alone and Brake cancels a deep 
   await click(page, 'Done')
   await click(page, 'Start race')
   await expect(page.locator('.dash')).toBeVisible()
+  // Position the pointer while the car is going straight. Waiting on
+  // WebGL layout with the wheel at full lock can leave the car against
+  // the barrier, below the minimum speed required to start a drift.
+  const brake = await page.getByRole('button', { name: 'Brake', exact: true }).boundingBox()
+  await page.mouse.move(brake!.x + brake!.width / 2, brake!.y + brake!.height / 2)
   await motion(page, 0, 0)
   await expect.poll(async () => Number(await page.locator('.dial strong').textContent())).toBeGreaterThan(62)
   await motion(page, 0, 35)
   await expect(active(page, 'right')).toHaveCount(1)
   await expect(active(page, 'handbrake')).toHaveCount(0)
-  const brake = await page.getByRole('button', { name: 'Brake', exact: true }).boundingBox()
-  await page.mouse.move(brake!.x + brake!.width / 2, brake!.y + brake!.height / 2)
+  await motion(page, 0, 0)
+  await expect(active(page, 'right')).toHaveCount(0)
+  await expect.poll(async () => Number(await page.locator('.dial strong').textContent())).toBeGreaterThan(62)
   await motion(page, 0, 43)
   await expect(active(page, 'handbrake')).toHaveCount(1)
   await page.mouse.down()
