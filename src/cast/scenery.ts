@@ -1,3 +1,4 @@
+import { paintedCanvas } from '../render/paintedCanvas.ts'
 import type { Circuit } from '../game/tracks.ts'
 
 // These textures are prepared once per circuit, outside the animation loop.
@@ -23,6 +24,7 @@ export function panorama(source: HTMLImageElement, resolution = 1) {
     ctx.globalCompositeOperation = 'destination-over'
     ctx.drawImage(source, -canvas.width, 0, width, height)
   }
+  canvas.addEventListener('contextrestored', paint)
   if (source.complete && source.naturalWidth) paint()
   else source.addEventListener('load', paint, { once: true })
   return canvas
@@ -39,8 +41,6 @@ export function pavement(tex: HTMLImageElement, soil: HTMLImageElement | undefin
   strip.width = (asphaltWidth + 2 * margin) * resolution
   strip.height = 1024 * resolution
   const ctx = strip.getContext('2d')!
-  ctx.scale(resolution, resolution)
-  ctx.translate(margin, 0)
   function edges() {
     if (!soil?.naturalWidth) return
     ctx.save()
@@ -71,7 +71,6 @@ export function pavement(tex: HTMLImageElement, soil: HTMLImageElement | undefin
     ctx.restore()
   }
   if (soil && !soil.complete) soil.addEventListener('load', edges, { once: true })
-  else edges()
   function paint() {
     ctx.fillStyle = '#41444d'
     ctx.fillRect(0, 0, 896, 1024)
@@ -143,7 +142,13 @@ export function pavement(tex: HTMLImageElement, soil: HTMLImageElement | undefin
     }
   }
   if (!tex.complete) tex.addEventListener('load', paint, { once: true })
-  paint()
+  function redraw() {
+    ctx.setTransform(resolution, 0, 0, resolution, margin * resolution, 0)
+    edges()
+    paint()
+  }
+  strip.addEventListener('contextrestored', redraw)
+  redraw()
   return strip
 }
 
@@ -154,50 +159,48 @@ export function cliffs(rock: HTMLImageElement, resolution = 1) {
   function makeCrags() {
     if (!rock.naturalWidth) return
     for (let i = 0; i < 4; i++) {
-      const tile = document.createElement('canvas')
-      tile.width = 340 * resolution
-      tile.height = 474 * resolution
-      const k = tile.getContext('2d')!
-      k.scale(resolution, resolution)
-      k.beginPath()
-      k.moveTo(0, 474)
-      for (let n = 23; n >= 0; n--) {
-        const s = n / 23
-        const t = i * 3.15 + n * 4.3
-        const x = 28 + 132 * (1 - s) + 19 * Math.sin(18 * s + i) + 13 * Math.cos(t)
-        k.lineTo(x, 25 + 449 * s)
-      }
-      if (resolution < 1) {
-        // With fewer overlapping slabs both edges can be silhouetted.
-        // Bake an uneven ridge so the cutout never ends in a vertical seam.
-        const peak = 217 + Math.sin(i * 14) * 26
-        k.lineTo(peak, 6 + Math.cos(i) * 5)
-        for (let n = 1; n < 17; n++) {
-          const t = n / 17
-          const x = peak + (335 - peak) * Math.sqrt(t) + 11 * Math.sin(n * 8.8 + i)
-          k.lineTo(x, 9 + (307 + Math.cos(i) * 115) * t)
+      const tile = paintedCanvas(340 * resolution, 474 * resolution, (k) => {
+        k.scale(resolution, resolution)
+        k.beginPath()
+        k.moveTo(0, 474)
+        for (let n = 23; n >= 0; n--) {
+          const s = n / 23
+          const t = i * 3.15 + n * 4.3
+          const x = 28 + 132 * (1 - s) + 19 * Math.sin(18 * s + i) + 13 * Math.cos(t)
+          k.lineTo(x, 25 + 449 * s)
         }
-      } else {
-        k.lineTo(254, 5 + Math.cos(i) * 5)
-        k.lineTo(340, 19)
-      }
-      k.lineTo(340, 474)
-      k.closePath()
-      k.clip()
-      k.save()
-      k.translate(170, 237)
-      k.rotate((i % 2 ? -1 : 1) * 0.24)
-      k.drawImage(rock, -240 - i * 28, -314, 552, 630)
-      k.restore()
-      const shade = k.createLinearGradient(0, 419, 260, 45)
-      shade.addColorStop(0, '#27262dc0')
-      shade.addColorStop(0.21, '#201c236e')
-      shade.addColorStop(0.32, '#efbe8521')
-      shade.addColorStop(0.59, '#11141e82')
-      shade.addColorStop(0.81, '#f2b57923')
-      shade.addColorStop(1, '#130e154e')
-      k.fillStyle = shade
-      k.fillRect(0, 0, 340, 474)
+        if (resolution < 1) {
+          // With fewer overlapping slabs both edges can be silhouetted.
+          // Bake an uneven ridge so the cutout never ends in a vertical seam.
+          const peak = 217 + Math.sin(i * 14) * 26
+          k.lineTo(peak, 6 + Math.cos(i) * 5)
+          for (let n = 1; n < 17; n++) {
+            const t = n / 17
+            const x = peak + (335 - peak) * Math.sqrt(t) + 11 * Math.sin(n * 8.8 + i)
+            k.lineTo(x, 9 + (307 + Math.cos(i) * 115) * t)
+          }
+        } else {
+          k.lineTo(254, 5 + Math.cos(i) * 5)
+          k.lineTo(340, 19)
+        }
+        k.lineTo(340, 474)
+        k.closePath()
+        k.clip()
+        k.save()
+        k.translate(170, 237)
+        k.rotate((i % 2 ? -1 : 1) * 0.24)
+        k.drawImage(rock, -240 - i * 28, -314, 552, 630)
+        k.restore()
+        const shade = k.createLinearGradient(0, 419, 260, 45)
+        shade.addColorStop(0, '#27262dc0')
+        shade.addColorStop(0.21, '#201c236e')
+        shade.addColorStop(0.32, '#efbe8521')
+        shade.addColorStop(0.59, '#11141e82')
+        shade.addColorStop(0.81, '#f2b57923')
+        shade.addColorStop(1, '#130e154e')
+        k.fillStyle = shade
+        k.fillRect(0, 0, 340, 474)
+      })
       crags.push(tile)
     }
   }
@@ -209,10 +212,10 @@ export function cliffs(rock: HTMLImageElement, resolution = 1) {
 // Draw both ends of the harbor stacks once. The corrugations, doors and
 // colored rim lighting cost a single image operation as a car passes.
 export function containerStack(left: boolean) {
-  const stack = document.createElement('canvas')
-  stack.width = 400
-  stack.height = 208
-  const ctx = stack.getContext('2d')!
+  return paintedCanvas(400, 208, (ctx) => drawStack(ctx, left))
+}
+
+function drawStack(ctx: CanvasRenderingContext2D, left: boolean) {
   if (left) {
     ctx.translate(400, 0)
     ctx.scale(-1, 1)
@@ -257,5 +260,4 @@ export function containerStack(left: boolean) {
   shade.addColorStop(1, '#090b22bf')
   ctx.fillStyle = shade
   ctx.fillRect(6, 4, 392, 200)
-  return stack
 }

@@ -26,6 +26,52 @@ async function disableWebGL(page: Page) {
   })
 }
 
+for (const track of ['riviera', 'hakone', 'harbor']) {
+  test(`Very Low repaints its cached scenery after a 2D context reset on ${track}`, async ({ page }) => {
+    await disableWebGL(page)
+    await page.addInitScript((track) => {
+      localStorage.setItem('strada-gt:v1:driver', JSON.stringify({ track, quality: 'Very Low', sound: false }))
+    }, track)
+    await page.goto('./')
+    const textures = await page.evaluateHandle(() => {
+      const cached = new Set<HTMLCanvasElement>()
+      const proto = HTMLCanvasElement.prototype
+      proto.getContext = new Proxy(proto.getContext, {
+        apply(get, canvas, args) {
+          if (args[0] === '2d' && !canvas.isConnected) cached.add(canvas)
+          return Reflect.apply(get, canvas, args)
+        },
+      })
+      return cached
+    })
+    await button(page, 'Start race').tap()
+    await expect(page.locator('.dash')).toBeVisible()
+    const result = await textures.evaluate((cached) => {
+      const layers = [...cached].filter((c) => !c.isConnected && c.width && c.height)
+      const missing = []
+      for (const c of layers) {
+        const ctx = c.getContext('2d')!
+        function coverage() {
+          const pixels = ctx.getImageData(0, 0, c.width, c.height).data
+          let painted = 0
+          for (let a = 3; a < pixels.length; a += 4) if (pixels[a]) painted++
+          return painted
+        }
+        const before = coverage()
+        // Simulate the browser discarding the bitmap and resetting all
+        // transforms and clips, then making this same context usable again.
+        c.width = c.width
+        c.dispatchEvent(new Event('contextrestored'))
+        if (!before || coverage() < before * 0.98) missing.push([c.width, c.height])
+      }
+      return { count: layers.length, missing }
+    })
+    expect(result.count).toBeGreaterThanOrEqual(8)
+    expect(result.missing).toEqual([])
+    await expect(page.locator('.status b').first()).toContainText('/ 4')
+  })
+}
+
 test('a tablet can switch from Low to Very Low and race offline without WebGL', async ({ page, context }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))

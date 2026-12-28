@@ -1,3 +1,4 @@
+import { paintedCanvas } from './paintedCanvas.ts'
 import { random } from '../game/math.ts'
 import { forkCount, type Storm } from '../game/storm.ts'
 import type { Track } from '../game/tracks.ts'
@@ -15,10 +16,12 @@ type Point = [number, number]
 // Build four different fractal channels once, shared by every seat and both
 // renderers. Multiple widths form a hot core, corona and much fainter filaments.
 export function lightningAtlas(resolution = 1) {
-  const canvas = document.createElement('canvas')
-  canvas.width = forkCount * boltSize * resolution
-  canvas.height = boltSize * resolution
-  const ctx = canvas.getContext('2d')!
+  return paintedCanvas(forkCount * boltSize * resolution, boltSize * resolution, (ctx) =>
+    drawBolts(ctx, resolution),
+  )
+}
+
+function drawBolts(ctx: CanvasRenderingContext2D, resolution: number) {
   ctx.scale(resolution, resolution)
   const rand = random(93017)
   ctx.lineJoin = ctx.lineCap = 'round'
@@ -75,5 +78,4 @@ export function lightningAtlas(resolution = 1) {
     })
     ctx.restore()
   }
-  return canvas
 }

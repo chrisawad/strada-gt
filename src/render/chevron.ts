@@ -1,8 +1,11 @@
+import { paintedCanvas } from './paintedCanvas.ts'
+
 // Reuse the roadside turn marker in both the 3D sign atlas and Canvas.
 export function chevron(right: boolean, neon = false) {
-  const tile = document.createElement('canvas')
-  tile.width = tile.height = 256
-  const ctx = tile.getContext('2d')!
+  return paintedCanvas(256, 256, (ctx) => drawChevron(ctx, right, neon))
+}
+
+function drawChevron(ctx: CanvasRenderingContext2D, right: boolean, neon: boolean) {
   ctx.translate(128, 128)
   ctx.scale(right ? 1 : -1, 1)
   const accent = neon ? (right ? '#11d9ec' : '#fb398b') : '#ffda21'
@@ -19,5 +22,4 @@ export function chevron(right: boolean, neon = false) {
   ctx.lineTo(-88, 107)
   ctx.lineTo(7, 0)
   ctx.fill()
-  return tile
 }

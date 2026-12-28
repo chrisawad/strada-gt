@@ -8,6 +8,7 @@ import { bridges, type Track } from '../game/tracks.ts'
 import type { Storm } from '../game/storm.ts'
 import { boltSize, lightningAtlas, strikeHeading } from '../render/lightning.ts'
 import { chevron } from '../render/chevron.ts'
+import { paintedCanvas } from '../render/paintedCanvas.ts'
 import { paintJet } from '../render/nitrous.ts'
 import type { Tile } from '../render/world.ts'
 import type { Art } from '../render/art.ts'
@@ -59,24 +60,20 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
   const road = pavement(asphalt, ground, track.info, resolution)
   const bolts = wet ? (art?.bolts?.image ?? lightningAtlas(resolution)) : null
   const boltPixels = boltSize * resolution
-  const cloud = document.createElement('canvas')
-  if (wet || port) {
-    cloud.width = cloud.height = 64
-    const g = cloud.getContext('2d')!
-    const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32)
-    fade.addColorStop(0, wet ? '#deefff91' : '#e3c2ee88')
-    fade.addColorStop(1, 'transparent')
-    g.fillStyle = fade
-    g.fillRect(0, 0, 64, 64)
-  }
+  const cloud = wet || port
+    ? paintedCanvas(64, 64, (g) => {
+        const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+        fade.addColorStop(0, wet ? '#deefff91' : '#e3c2ee88')
+        fade.addColorStop(1, 'transparent')
+        g.fillStyle = fade
+        g.fillRect(0, 0, 64, 64)
+      })
+    : null
   const base = wet ? '#263c39' : port ? '#29233f' : desert ? '#ad6740' : coast ? '#59492e' : '#628143'
   const crags = rock ? cliffs(rock, resolution) : []
   const stacks = port ? [containerStack(true), containerStack(false)] : []
   const markers = [chevron(true, port), chevron(false, port)]
-  const jet = document.createElement('canvas')
-  jet.width = 96
-  jet.height = 192
-  paintJet(jet.getContext('2d')!)
+  const jet = paintedCanvas(96, 192, paintJet)
   const halfWidth = track.info.width + 0.74
   const treeRects = desert
     ? [
@@ -123,33 +120,29 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
     }
     return tile
   }
-  const trail = document.createElement('canvas')
-  if (wet || port) {
-    trail.width = 64
-    trail.height = 160
-    const r = trail.getContext('2d')!
-    const glow = r.createRadialGradient(32, 32, 0, 32, 32, 32)
-    glow.addColorStop(0, '#ff44319c')
-    glow.addColorStop(0.4, '#ef201050')
-    glow.addColorStop(1, '#ef201000')
-    r.fillStyle = glow
-    r.scale(1, 2.5)
-    r.fillRect(0, 0, 64, 64)
-    // Break up the reflected light into wet, rippled patches.
-    r.globalCompositeOperation = 'destination-out'
-    r.fillStyle = '#0006'
-    for (let i = 0; i < 64; i += 2) r.fillRect(0, i, 64, 0.35 + 0.25 * Math.sin(i * 4))
-  }
-  const contact = document.createElement('canvas')
-  contact.width = 160
-  contact.height = 160
-  const g = contact.getContext('2d')!
-  const shade = g.createRadialGradient(80, 80, 0, 80, 80, 80)
-  shade.addColorStop(0, '#0a0911e8')
-  shade.addColorStop(0.54, '#0c0a13a6')
-  shade.addColorStop(1, '#0c0a1300')
-  g.fillStyle = shade
-  g.fillRect(0, 0, 160, 160)
+  const trail = wet || port
+    ? paintedCanvas(64, 160, (r) => {
+        const glow = r.createRadialGradient(32, 32, 0, 32, 32, 32)
+        glow.addColorStop(0, '#ff44319c')
+        glow.addColorStop(0.4, '#ef201050')
+        glow.addColorStop(1, '#ef201000')
+        r.fillStyle = glow
+        r.scale(1, 2.5)
+        r.fillRect(0, 0, 64, 64)
+        // Break up the reflected light into wet, rippled patches.
+        r.globalCompositeOperation = 'destination-out'
+        r.fillStyle = '#0006'
+        for (let i = 0; i < 64; i += 2) r.fillRect(0, i, 64, 0.35 + 0.25 * Math.sin(i * 4))
+      })
+    : null
+  const contact = paintedCanvas(160, 160, (g) => {
+    const shade = g.createRadialGradient(80, 80, 0, 80, 80, 80)
+    shade.addColorStop(0, '#0a0911e8')
+    shade.addColorStop(0.54, '#0c0a13a6')
+    shade.addColorStop(1, '#0c0a1300')
+    g.fillStyle = shade
+    g.fillRect(0, 0, 160, 160)
+  })
   function drawCar(c: Car, x: number, y: number, width: number, yaw: number, detail?: HTMLImageElement) {
     const large = !!detail?.naturalWidth
     const atlas = large ? detail : cars
@@ -159,7 +152,7 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
     const tail = x - Math.sin(turn) * 0.95 * width
     ctx.drawImage(contact, (x + tail) / 2 - 0.758 * width, y - 0.115 * width, width * 1.516, width * 0.27)
     const effects = !local?.budget.sparse || width > 35
-    if ((wet || port) && effects) {
+    if (trail && effects) {
       const alpha = ctx.globalAlpha
       ctx.globalAlpha = alpha * (c.braking ? 1 : wet ? 0.76 : 0.45)
       for (const side of [-1, 1])
@@ -217,7 +210,7 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
       ctx.stroke()
     }
     ctx.restore()
-    if (effects && ((wet && c.speed > 7) || (port && Math.abs(c.slip) > 0.1))) {
+    if (cloud && effects && ((wet && c.speed > 7) || (port && Math.abs(c.slip) > 0.1))) {
       const extent = width * clamp(c.speed / 49, 0.28, 1.13)
       for (const side of [-1, 1])
         ctx.drawImage(
