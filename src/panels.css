@@ -342,6 +342,15 @@ legend span {
   color: var(--ink);
   background: var(--yellow);
 }
+.graphics-hint {
+  margin-top: -10px;
+}
+@media (max-width: 396px) {
+  .choice .segments:has(button:nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
 .tools {
   align-items: center;
 }

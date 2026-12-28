@@ -1,5 +1,11 @@
 import { clamp, delta, mix, mod, TAU } from './math.ts'
 
+// Distance along Hakone Rain in metres, shared by both renderers.
+export const bridges = [
+  [32, 156],
+  [2450, 2600],
+] as const
+
 export const circuits = [
   {
     id: 'riviera',

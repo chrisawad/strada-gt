@@ -1,13 +1,9 @@
 import * as THREE from 'three'
 import { random } from '../game/math.ts'
-import type { Track } from '../game/tracks.ts'
+import { bridges, type Track } from '../game/tracks.ts'
 import { MeshBuilder, type XYZ } from './art.ts'
 import type { Lighting } from './light.ts'
 
-export const bridges = [
-  [32, 156],
-  [2450, 2600],
-] as const
 export const lampSpan = (track: Track) => track.length / Math.round(track.length / 31)
 const red = 0xed3922
 const steel = 0x374559

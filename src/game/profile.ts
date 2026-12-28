@@ -9,7 +9,8 @@ import {
   isInput,
 } from './drive.ts'
 import { isCircuit, type CircuitId } from './tracks.ts'
-import type { Quality } from '../render/world.ts'
+
+export const graphicsLevels = ['Auto', 'High', 'Low', 'Very Low'] as const
 
 export type Profile = {
   name: string
@@ -25,7 +26,7 @@ export type Profile = {
   sensitivity: 'Gentle' | 'Normal' | 'Quick'
   throttle: 'Auto' | 'Manual'
   camera: CameraMode
-  quality: Quality
+  quality: (typeof graphicsLevels)[number]
   sound: boolean
   units: 'km/h' | 'mph'
   reduced: boolean
@@ -84,7 +85,7 @@ export function loadProfile(): Profile {
     sensitivity: p.sensitivity === 'Gentle' || p.sensitivity === 'Quick' ? p.sensitivity : 'Normal',
     throttle: p.throttle === 'Manual' || p.throttle === 'Auto' ? p.throttle : touch ? 'Auto' : 'Manual',
     camera: views.includes(p.camera) ? p.camera : 'Chase',
-    quality: p.quality === 'Low' || p.quality === 'High' ? p.quality : 'Auto',
+    quality: graphicsLevels.includes(p.quality) ? p.quality : 'Auto',
     sound: toggle('sound', true),
     units: p.units === 'mph' ? 'mph' : 'km/h',
     reduced: toggle('reduced', matchMedia('(prefers-reduced-motion: reduce)').matches),

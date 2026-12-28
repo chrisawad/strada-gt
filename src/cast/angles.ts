@@ -60,6 +60,14 @@ function sheet(right: number[], detailed: boolean) {
 export const driverSheet = sheet([0.025, 0.052, 0.083, 0.12, 0.164, 0.217, 0.28, 0.352, 0.434, 0.526], true)
 export const fieldSheet = sheet([0.045, 0.102, 0.178, 0.272, 0.385, 0.526], false)
 
+// One row per paint. The lower strip holds front views for the mirror.
+export const hoodSheet = {
+  width: 768,
+  hood: 136,
+  front: 80,
+  angles: [-0.38, -0.16, 0, 0.16, 0.38],
+}
+
 export function nearestView(angles: number[], yaw: number) {
   let i = 0
   while (i + 1 < angles.length && yaw * 2 > angles[i] + angles[i + 1]) i++

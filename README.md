@@ -21,6 +21,8 @@ Your car takes a cooldown lap while the standings fill in. The official clock st
 
 Select a circuit and press **Start race**. **Race setup** changes the number of laps, opponent difficulty, paint and game mode. **Settings** has the driving aids, controls, camera, speed units, sound and graphics quality. On touch screens the accelerator is on by default. The brake overrides it.
 
+If **Low** still feels choppy, choose **Settings → Graphics → Very Low → Done**. The game remembers the choice on this device. Very Low uses the same lightweight graphics as TV Light, with its own picture size and a target of 30 frames per second. It keeps the touchscreen controls, all three driving cameras, the hood mirror and multiplayer. Photo mode lets you rotate through a smaller range behind the car. Your TV still has its own graphics setting.
+
 Turn on **Reduce motion** in **Settings** to disable lightning flashes on your device. Thunder follows the game sound setting. When casting, audio plays on the driving device and the TV uses its own reduced motion preference. Each split-screen view follows the same storm.
 
 The **speedometer** shows road speed with a needle and a digital readout. Choose km/h or mph in **Settings** to change both. The lights above the hub follow engine revs and the gear indicator turns red just before an automatic upshift. On TV, larger one- and two-driver views get the speed dial. Smaller split-screen views keep the digital readout.
@@ -85,7 +87,7 @@ Choose **Install** at the top of the home screen or in **Settings**. The game op
 
 Open the installed icon for automatic fullscreen on supported devices. If the browser requires a gesture, tap the lobby background, pick a circuit or start or join a race. The **Fullscreen** button in the top bar also works in multiplayer rooms. Choose **Exit** to stay out of fullscreen for the rest of that visit. You can switch back at any time. Share, Install and Cast keep their own actions.
 
-Keep the first visit online until the game has finished downloading. The service worker caches every circuit, texture, font and the 3D engine. You can race solo without a connection. A waiting update appears on the home screen and takes effect when selected. The game needs WebGL 2.
+Keep the first visit online until the game has finished downloading. The service worker caches every circuit, texture, font and both renderers. You can race solo without a connection. A waiting update appears on the home screen and takes effect when selected. Auto, High and Low use WebGL 2. On devices without WebGL 2, select **Very Low** or tap **Retry on Very Low** if a solo race fails to load.
 
 ## Multiplayer and storage
 
@@ -104,7 +106,9 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-React handles menus and the dashboard. The render loop uses Three.js and WebGL 2, sharing buffers for static terrain, instancing plants, baking shadows and drawing the moving car bodies, wheel rotation, suspension, tire marks and particles. The driving model runs at 60 fixed ticks per simulated second independently of React. It uses a banked 3D road coordinate system, lateral grip and steering assistance. Vehicle audio comes from Web Audio synthesis.
+React handles menus and the dashboard. The 3D renderer uses Three.js and WebGL 2, sharing buffers for static terrain, instancing plants, baking shadows and drawing the moving car bodies, wheel rotation, suspension, tire marks and particles. Very Low projects the track and pre-rendered cars with Canvas 2D. It caps the race picture at 360,000 pixels and lowers the resolution under sustained load. Controls and instruments stay at the screen's normal resolution.
+
+The driving model runs at 60 fixed ticks per simulated second independently of React and the renderer. It uses a banked 3D road coordinate system, lateral grip and steering assistance. Vehicle audio comes from Web Audio synthesis.
 
 ```sh
 pnpm test

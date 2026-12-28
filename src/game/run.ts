@@ -54,7 +54,7 @@ export class Run {
   private hooks: Hooks
   private ctx: AbortController
   private sound: Sound
-  private world?: World
+  private world?: Pick<World, 'draw' | 'project' | 'dispose'>
   private player: Car
   private others: Car[] = []
   private pack: Car[] = []
@@ -119,9 +119,17 @@ export class Run {
   }
   private async prepare() {
     try {
-      const { createWorld } = await import('../render/world.ts')
-      if (this.ctx.signal.aborted) return
-      this.world = await createWorld(this.canvas, this.track, this.settings.quality, this.ctx.signal)
+      const { quality } = this.settings
+      const { signal } = this.ctx
+      if (quality === 'Very Low') {
+        const { createLightRace } = await import('../render/lightRace.ts')
+        if (signal.aborted) return
+        this.world = await createLightRace(this.canvas, this.track, signal)
+      } else {
+        const { createWorld } = await import('../render/world.ts')
+        if (signal.aborted) return
+        this.world = await createWorld(this.canvas, this.track, quality, signal)
+      }
       if (this.ctx.signal.aborted) {
         this.world.dispose()
         return

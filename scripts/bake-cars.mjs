@@ -1,5 +1,5 @@
-// Rebuild the lightweight TV car atlas from the game's own WebGL models.
-// The checked-in result lets a receiver with only Canvas 2D use the same cars.
+// Rebuild the Canvas car sheets from the game's own WebGL models.
+// --drivers and --hood limit the bake to the named sheets.
 import { writeFile } from 'node:fs/promises'
 import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
@@ -23,7 +23,7 @@ const server = await createServer({
           import { setupLight } from '/src/render/light.ts'
           import { loadArt } from '/src/render/art.ts'
           import { makeCar,paints } from '/src/game/drive.ts'
-          import { driverSheet, fieldSheet, lens } from '/src/cast/angles.ts'
+          import { driverSheet, fieldSheet, hoodSheet, lens } from '/src/cast/angles.ts'
           window.bake = async (detailed) => {
             const sheet=detailed?driverSheet:fieldSheet
             const { width,height,angles,left,top,cellWidth:w,cellHeight:h }=sheet
@@ -45,6 +45,33 @@ const server = await createServer({
             atlas.height=h*sheet.rows
             const ctx=atlas.getContext('2d')
             ctx.imageSmoothingQuality='high'
+            if(detailed==='hood') {
+              const {width:w,hood,front,angles}=hoodSheet
+              const cell=Math.floor(w/angles.length)
+              atlas.width=w
+              atlas.height=(hood+front)*paints.length
+              for(let paint=0;paint<paints.length;paint++){
+                const y=paint*(hood+front)
+                car.set(makeCar(0,'GT',paint,true),flat)
+                renderer.setSize(2*w,w,false)
+                const eye=new THREE.PerspectiveCamera(69,2,.12,20)
+                eye.position.set(0,1.12,-1.015)
+                eye.lookAt(0,-.78,-24)
+                renderer.render(scene,eye)
+                ctx.drawImage(renderer.domElement,0,w-2*hood,2*w,2*hood,0,y,w,hood)
+                renderer.setSize(2*cell,2*front,false)
+                const mirror=new THREE.PerspectiveCamera(18,cell/front,.12,20)
+                mirror.position.set(0,1.49,-8.3)
+                mirror.lookAt(0,.57,0)
+                for(const [i,yaw] of angles.entries()){
+                  car.set({...makeCar(0,'GT',paint,true),yaw},flat)
+                  renderer.render(scene,mirror)
+                  ctx.drawImage(renderer.domElement,i*cell,y+hood,cell,front)
+                }
+              }
+              renderer.dispose()
+              return [atlas.toDataURL('image/webp',.90)]
+            }
             for (let paint=0;paint<paints.length;paint++) {
               if(detailed) ctx.clearRect(0,0,atlas.width,atlas.height)
               for(let i=0;i<angles.length;i++){
@@ -79,14 +106,16 @@ try {
     if (m.type() === 'error') issues.push(m.text())
   })
   await page.goto(server.resolvedUrls.local[0] + 'cars.html')
-  for (const detailed of [false, true]) {
-    if (!detailed && process.argv.includes('--drivers')) continue
+  const sheetsToBake = process.argv.includes('--hood')
+    ? ['hood']
+    : process.argv.includes('--drivers') ? [true] : [false, true, 'hood']
+  for (const detailed of sheetsToBake) {
     const sheets = await page.evaluate((detail) => window.bake(detail), detailed)
     for (const [index, data] of sheets.entries()) {
       if (!data.startsWith('data:image/webp;base64,') || data.length < 50000 || issues.length)
         throw Error('Bake failed ' + issues.join(', '))
       const atlas = Buffer.from(data.split(',')[1], 'base64')
-      const file = detailed ? 'gt-driver-' + index : 'gt-cars'
+      const file = detailed === 'hood' ? 'gt-hood' : detailed ? 'gt-driver-' + index : 'gt-cars'
       await writeFile('public/art/' + file + '.webp', atlas)
       console.log(file, atlas.length, 'bytes')
     }

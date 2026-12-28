@@ -5,7 +5,8 @@ import { clamp } from '../game/math.ts'
 
 export function Photo({ run, close, notify }: { run: Run; close: () => void; notify: (s: string) => void }) {
   const canvas = useRef<HTMLDivElement>(null)
-  const orbit = useRef({ angle: -0.69, height: 1.34, zoom: 1 })
+  const light = run.settings.quality === 'Very Low'
+  const orbit = useRef({ angle: light ? -0.3 : -0.69, height: 1.34, zoom: 1 })
   const pointer = useRef<{ id: number; x: number; y: number } | null>(null)
   const [saving, busy] = useState(false)
   const draw = () => {
@@ -18,9 +19,10 @@ export function Photo({ run, close, notify }: { run: Run; close: () => void; not
   }
   const move = (angle: number, height = 0, zoom = 1) => {
     const p = orbit.current
-    p.height = clamp(p.height + height, 0.61, 6.4)
-    p.angle += angle
-    p.zoom = clamp(p.zoom * zoom, 0.77, 1.95)
+    // The Light car sheet covers the rear arc of the car.
+    p.angle = light ? clamp(p.angle + angle, -0.52, 0.52) : p.angle + angle
+    p.height = clamp(p.height + height, light ? 1.05 : 0.61, light ? 2.6 : 6.4)
+    p.zoom = clamp(p.zoom * zoom, 0.77, light ? 1.4 : 1.95)
     draw()
   }
   useLayoutEffect(() => {

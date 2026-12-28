@@ -460,11 +460,28 @@ export function Race({
       )}
       {r?.phase === 'error' && !finished && (
         <Modal title="Couldn’t load the race" close={home}>
-          <p>
-            Check your connection or reopen the game with hardware acceleration enabled. This view needs WebGL
-            2.
-          </p>
-          <button className="primary" onClick={home}>
+          {settings.quality === 'Very Low' ? (
+            <p>Check your connection and reopen the game to reload the track.</p>
+          ) : session ? (
+            <p>Try Settings → Graphics → Very Low to race without WebGL 2.</p>
+          ) : (
+            <>
+              <p>Very Low uses simpler graphics that work without WebGL 2.</p>
+              <button
+                className="primary"
+                onClick={() => {
+                  change({ quality: 'Very Low' })
+                  restart()
+                }}
+              >
+                Retry on Very Low
+              </button>
+            </>
+          )}
+          <button
+            className={session || settings.quality === 'Very Low' ? 'primary' : 'secondary'}
+            onClick={home}
+          >
             Back to menu
           </button>
         </Modal>

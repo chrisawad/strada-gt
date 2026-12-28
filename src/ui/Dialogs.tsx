@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { difficulties, hz, nosCapacity, paintNames, paints, views } from '../game/drive.ts'
-import { bestFor, setupKey, validName, type Profile } from '../game/profile.ts'
+import { bestFor, graphicsLevels, setupKey, validName, type Profile } from '../game/profile.ts'
 import { circuits } from '../game/tracks.ts'
 import { formatClock, ordinal } from '../game/math.ts'
 import { driftAngle, driftMarker, driftSpeed, tilt, tiltMeter } from '../game/tilt.ts'
@@ -492,10 +492,15 @@ export function Settings({
       <Choice
         title="Graphics"
         icon={<Monitor />}
-        items={['Auto', 'High', 'Low'] as const}
+        items={graphicsLevels}
         value={p.quality}
         onChange={(quality) => change({ quality })}
       />
+      <p className="hint graphics-hint">
+        {p.quality === 'Very Low'
+          ? 'Using simpler graphics on this device. TV graphics are set separately.'
+          : 'If racing feels choppy, try Very Low for simpler graphics.'}
+      </p>
       <div className="switches">
         <Switch
           title="Steering assist"

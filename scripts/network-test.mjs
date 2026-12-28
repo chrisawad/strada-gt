@@ -85,7 +85,7 @@ async function enter(url, name, paint) {
       laps: full ? 1 : 3,
       track: circuit,
       throttle: 'Auto',
-      quality: process.env.SAVE_RACE ? 'High' : 'Low',
+      quality: process.env.SAVE_RACE ? 'High' : paint === 0 ? 'Very Low' : 'Low',
       sound: paint < 2,
       camera: paint === 0 ? 'Hood' : 'Chase',
       touch: paint === 0,
@@ -208,6 +208,11 @@ async function room(url) {
     }),
   )
   console.log('PASS  Loaded both worlds and accelerated through a synchronized start')
+  if (!process.env.SAVE_RACE) {
+    expect(await a.locator('.viewport').evaluate((c) => !!c.getContext('2d'))).toBe(true)
+    expect(await b.locator('.viewport').evaluate((c) => !!c.getContext('webgl2'))).toBe(true)
+    console.log('PASS  Very Low and Low drivers race together on Canvas 2D and WebGL')
+  }
   await expect(viewer.locator('.driver b')).toHaveText(['Ariel', 'Blair'], wait)
   await expect(viewer.locator('.speed').first()).not.toHaveText('0 km/h', wait)
   expect((await viewer.locator('body').innerText()).includes(code)).toBeFalsy()

@@ -1,10 +1,9 @@
 import * as THREE from 'three'
-import type { Track } from '../game/tracks.ts'
+import { bridges, type Track } from '../game/tracks.ts'
 import { clamp, mix, random, TAU } from '../game/math.ts'
 import { meshData, MeshBuilder, tileScenery, type Art } from './art.ts'
 import { lighting, worldVertex, type Lighting } from './light.ts'
 import { landmarks } from './landmarks.ts'
-import { bridges } from './night.ts'
 
 const smooth = (a: number, b: number, t: number) => {
   const x = clamp((t - a) / (b - a))

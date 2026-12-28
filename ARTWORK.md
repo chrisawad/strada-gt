@@ -6,7 +6,9 @@ The game loads the local WebP assets in [public/art](public/art). The production
 
 The [Riviera Coast](public/riviera-race.jpg) and [Red Canyon](public/canyon-race.jpg) install previews are screenshots of the running game on GitHub Pages, resized and compressed for distribution.
 
-[The lightweight TV car atlas](public/art/gt-cars.webp) contains seven camera angles in all eight paint colors. Solo and two-driver views also load a higher-resolution sheet for each driver's paint color (`gt-driver-0.webp` through `gt-driver-7.webp`). Run `node scripts/bake-cars.mjs` to render all the sheets again from the game's original 3D car model.
+[The car atlas](public/art/gt-cars.webp) for TV Light and Very Low contains 13 rear camera angles in all eight paint colors. Solo and two-driver TV views also load a higher-resolution sheet with 21 angles for each driver's paint color (`gt-driver-0.webp` through `gt-driver-7.webp`). Very Low uses the shared atlas and loads [the hood and mirror sheet](public/art/gt-hood.webp) when the driver selects the hood camera. This sheet includes the hood and five front views per paint color for approaching cars in the mirror.
+
+Run `node scripts/bake-cars.mjs` to render all the sheets from the game's original 3D car model. Add `--hood` to rebuild just the hood and mirror sheet or `--drivers` to rebuild just the higher-resolution TV cars.
 
 ## Image generation inputs
 

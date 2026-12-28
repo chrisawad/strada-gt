@@ -14,11 +14,12 @@ type Point = [number, number]
 
 // Build four different fractal channels once, shared by every seat and both
 // renderers. Multiple widths form a hot core, corona and much fainter filaments.
-export function lightningAtlas() {
+export function lightningAtlas(resolution = 1) {
   const canvas = document.createElement('canvas')
-  canvas.width = forkCount * boltSize
-  canvas.height = boltSize
+  canvas.width = forkCount * boltSize * resolution
+  canvas.height = boltSize * resolution
   const ctx = canvas.getContext('2d')!
+  ctx.scale(resolution, resolution)
   const rand = random(93017)
   ctx.lineJoin = ctx.lineCap = 'round'
   ctx.globalCompositeOperation = 'lighter'

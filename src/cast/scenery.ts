@@ -3,17 +3,17 @@ import type { Circuit } from '../game/tracks.ts'
 // These textures are prepared once per circuit, outside the animation loop.
 // The horizon photographs overlap at their edges. Crossfade once per
 // circuit so the sky can wrap smoothly as the camera completes a lap.
-export function panorama(source: HTMLImageElement) {
+export function panorama(source: HTMLImageElement, resolution = 1) {
   const canvas = document.createElement('canvas')
   canvas.width = 0
   function paint() {
-    const width = source.naturalWidth,
-      height = source.naturalHeight
+    const width = Math.round(source.naturalWidth * resolution),
+      height = Math.round(source.naturalHeight * resolution)
     const overlap = Math.round(width * 0.055)
     canvas.width = width - overlap
     canvas.height = height
     const ctx = canvas.getContext('2d')!
-    ctx.drawImage(source, 0, 0)
+    ctx.drawImage(source, 0, 0, width, height)
     const fade = ctx.createLinearGradient(0, 0, overlap, 0)
     fade.addColorStop(0, '#000')
     fade.addColorStop(1, 'transparent')
@@ -21,14 +21,14 @@ export function panorama(source: HTMLImageElement) {
     ctx.globalCompositeOperation = 'destination-out'
     ctx.fillRect(0, 0, overlap, height)
     ctx.globalCompositeOperation = 'destination-over'
-    ctx.drawImage(source, -canvas.width, 0)
+    ctx.drawImage(source, -canvas.width, 0, width, height)
   }
   if (source.complete && source.naturalWidth) paint()
   else source.addEventListener('load', paint, { once: true })
   return canvas
 }
 export const asphaltWidth = 896
-export function pavement(tex: HTMLImageElement, soil: HTMLImageElement | undefined, info: Circuit) {
+export function pavement(tex: HTMLImageElement, soil: HTMLImageElement | undefined, info: Circuit, resolution = 1) {
   const wet = info.weather === 'Rain',
     port = info.id === 'harbor',
     desert = info.id === 'canyon'
@@ -36,9 +36,10 @@ export function pavement(tex: HTMLImageElement, soil: HTMLImageElement | undefin
   // moves in perspective with the asphalt in the very same draw call.
   const margin = soil ? 512 : 0
   const strip = document.createElement('canvas')
-  strip.width = asphaltWidth + 2 * margin
-  strip.height = 1024
+  strip.width = (asphaltWidth + 2 * margin) * resolution
+  strip.height = 1024 * resolution
   const ctx = strip.getContext('2d')!
+  ctx.scale(resolution, resolution)
   ctx.translate(margin, 0)
   function edges() {
     if (!soil?.naturalWidth) return
@@ -146,7 +147,7 @@ export function pavement(tex: HTMLImageElement, soil: HTMLImageElement | undefin
   return strip
 }
 
-export function cliffs(rock: HTMLImageElement) {
+export function cliffs(rock: HTMLImageElement, resolution = 1) {
   // Overlap irregular textured slabs instead of stretching one rock slice
   // for every road segment. All seats reuse these four cutouts.
   const crags: HTMLCanvasElement[] = []
@@ -154,9 +155,10 @@ export function cliffs(rock: HTMLImageElement) {
     if (!rock.naturalWidth) return
     for (let i = 0; i < 4; i++) {
       const tile = document.createElement('canvas')
-      tile.width = 340
-      tile.height = 474
+      tile.width = 340 * resolution
+      tile.height = 474 * resolution
       const k = tile.getContext('2d')!
+      k.scale(resolution, resolution)
       k.beginPath()
       k.moveTo(0, 474)
       for (let n = 23; n >= 0; n--) {
@@ -165,8 +167,20 @@ export function cliffs(rock: HTMLImageElement) {
         const x = 28 + 132 * (1 - s) + 19 * Math.sin(18 * s + i) + 13 * Math.cos(t)
         k.lineTo(x, 25 + 449 * s)
       }
-      k.lineTo(254, 5 + Math.cos(i) * 5)
-      k.lineTo(340, 19)
+      if (resolution < 1) {
+        // With fewer overlapping slabs both edges can be silhouetted.
+        // Bake an uneven ridge so the cutout never ends in a vertical seam.
+        const peak = 217 + Math.sin(i * 14) * 26
+        k.lineTo(peak, 6 + Math.cos(i) * 5)
+        for (let n = 1; n < 17; n++) {
+          const t = n / 17
+          const x = peak + (335 - peak) * Math.sqrt(t) + 11 * Math.sin(n * 8.8 + i)
+          k.lineTo(x, 9 + (307 + Math.cos(i) * 115) * t)
+        }
+      } else {
+        k.lineTo(254, 5 + Math.cos(i) * 5)
+        k.lineTo(340, 19)
+      }
       k.lineTo(340, 474)
       k.closePath()
       k.clip()
