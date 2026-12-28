@@ -23,10 +23,10 @@ const server = await createServer({
           import { setupLight } from '/src/render/light.ts'
           import { loadArt } from '/src/render/art.ts'
           import { makeCar,paints } from '/src/game/drive.ts'
-          import { driverSheet, fieldSheet, hoodSheet, lens } from '/src/cast/angles.ts'
+          import { driverSheet, fieldSheet, hoodSheet } from '/src/cast/angles.ts'
           window.bake = async (detailed) => {
             const sheet=detailed?driverSheet:fieldSheet
-            const { width,height,angles,left,top,cellWidth:w,cellHeight:h }=sheet
+            const { width,height,angles,left,top,cellWidth:w,cellHeight:h,lens }=sheet
             const renderer = new THREE.WebGLRenderer({antialias:true,alpha:true})
             renderer.setSize(width*2,height*2,false)
             renderer.setClearColor(0,0)
@@ -72,6 +72,23 @@ const server = await createServer({
               renderer.dispose()
               return [atlas.toDataURL('image/webp',.90)]
             }
+            // Fade only the shadow at the sides of each view. The body,
+            // wheels and wing sit inside the clear margin, even at full lock.
+            const edges=ctx.createLinearGradient(0,0,atlas.width,0)
+            for(let i=0;i<sheet.columns;i++){
+              edges.addColorStop((i+.005)/sheet.columns,'transparent')
+              edges.addColorStop((i+.04)/sheet.columns,'black')
+              edges.addColorStop((i+.96)/sheet.columns,'black')
+              edges.addColorStop((i+.995)/sheet.columns,'transparent')
+            }
+            function save(){
+              ctx.save()
+              ctx.globalCompositeOperation='destination-in'
+              ctx.fillStyle=edges
+              ctx.fillRect(0,0,atlas.width,atlas.height)
+              ctx.restore()
+              sheets.push(atlas.toDataURL('image/webp',detailed ? .90 : .88))
+            }
             for (let paint=0;paint<paints.length;paint++) {
               if(detailed) ctx.clearRect(0,0,atlas.width,atlas.height)
               for(let i=0;i<angles.length;i++){
@@ -81,9 +98,9 @@ const server = await createServer({
                 const x=sheet.column(i,paint), y=sheet.row(i)
                 ctx.drawImage(renderer.domElement,2*left,2*top,2*w,2*h,x*w,y*h,w,h)
               }
-              if(detailed) sheets.push(atlas.toDataURL('image/webp',.90))
+              if(detailed) save()
             }
-            if(!detailed) sheets.push(atlas.toDataURL('image/webp',.88))
+            if(!detailed) save()
             renderer.dispose()
             return sheets
           }

@@ -79,7 +79,20 @@ test('a tablet can switch from Low to Very Low and race offline without WebGL', 
   await page.addInitScript(() => {
     const key = 'strada-gt:v1:driver'
     if (!localStorage.getItem(key))
-      localStorage.setItem(key, JSON.stringify({ quality: 'Low', track: 'hakone', reduced: false, sound: false }))
+      localStorage.setItem(
+        key,
+        JSON.stringify({ quality: 'Low', track: 'hakone', paint: 6, reduced: false, sound: false }),
+      )
+    const proto = CanvasRenderingContext2D.prototype
+    proto.drawImage = new Proxy(proto.drawImage, {
+      apply(draw, ctx, args) {
+        const img = args[0]
+        if (img instanceof HTMLImageElement && !ctx.canvas.dataset.car && img.src.includes('/gt-driver-')) {
+          ctx.canvas.dataset.car = new URL(img.src).pathname.split('/').pop()
+        }
+        return Reflect.apply(draw, ctx, args)
+      },
+    })
   })
   await page.goto('./')
   await button(page, 'Settings').tap()
@@ -110,9 +123,11 @@ test('a tablet can switch from Low to Very Low and race offline without WebGL', 
   await page.keyboard.down('n')
   await expect(page.locator('.nos-pad')).toHaveAttribute('data-boosting', 'true')
   await expect(page.locator('.rear-mirror.visible canvas')).toBeVisible()
+  await expect(canvas).not.toHaveAttribute('data-car')
   await page.keyboard.up('n')
   await button(page, 'Change camera').tap()
   await expect(page.locator('.rear-mirror')).toBeHidden()
+  await expect(canvas).toHaveAttribute('data-car', 'gt-driver-6.webp')
   await button(page, 'Change camera').tap()
   await expect.poll(async () => (await profile(page)).camera).toBe('Close')
   // Rotate the device while racing in fullscreen, keeping the window intact.
@@ -147,14 +162,46 @@ test('a tablet can switch from Low to Very Low and race offline without WebGL', 
   await expect(page.locator('.pedal.nos small')).toHaveText('100%')
   await expect(page.locator('.rear-mirror canvas')).toHaveCount(0)
   await expect(page.locator('html')).not.toHaveAttribute('data-tried-webgl', 'yes')
-  const heavyAssets = await page.evaluate(() =>
-    performance
-      .getEntriesByType('resource')
-      .filter((e) => /\/world-.*\.js|\/gt-driver-/.test(e.name))
-      .map((e) => e.name),
+  const assets = await page.evaluate(() =>
+    performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname.split('/').pop()!),
   )
-  expect(heavyAssets).toEqual([])
+  expect(assets.filter((file) => /^world-.*\.js$/.test(file))).toEqual([])
+  expect(assets).toContain('gt-cars.webp')
+  expect([...new Set(assets.filter((file) => file.startsWith('gt-driver-')))]).toEqual(['gt-driver-6.webp'])
   expect(errors).toEqual([])
+})
+
+test('race tips and turn warnings fit their text and keep the road clear', async ({ page }) => {
+  await disableWebGL(page)
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'strada-gt:v1:driver',
+      JSON.stringify({ quality: 'Very Low', track: 'riviera', throttle: 'Auto', touch: true, sound: false }),
+    )
+  })
+  await page.goto('./')
+  await button(page, 'Start race').tap()
+  const tip = page.locator('.auto-help')
+  await expect(tip).toBeVisible()
+  const bounds = await tip.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const brake = document.querySelector('.pedal.brake')!.getBoundingClientRect()
+    return { width: r.width, height: r.height, gap: brake.top - r.bottom }
+  })
+  expect(bounds.width).toBeLessThan(220)
+  expect(bounds.height).toBeLessThan(55)
+  expect(bounds.gap).toBeGreaterThan(0)
+  await page.keyboard.down('n')
+  const warning = page.locator('.announcement .brake-call')
+  const box = await warning.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const map = document.querySelector('.minimap')!.getBoundingClientRect()
+    return { width: r.width, center: r.x + r.width / 2, left: r.left, mapRight: map.right }
+  })
+  await page.keyboard.up('n')
+  expect(box.width).toBeLessThan(220)
+  expect(box.center).toBeCloseTo(page.viewportSize()!.width / 2, 0)
+  expect(box.left).toBeGreaterThan(box.mapRight)
 })
 
 test('graphics choices fit small screens and a WebGL failure can be retried on Very Low', async ({ page }) => {

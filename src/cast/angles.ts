@@ -1,16 +1,19 @@
 import { paints } from '../game/drive.ts'
 import { outlet } from '../render/nitrous.ts'
 
-export const lens = { fov: 21, height: 2.43, back: 8.3, aim: 0.49 }
-export const span = 1.99
-export const baseline = 0.84
+// Match the lower viewing angle of the cars up the road. Using the close
+// camera on distant cars lifts their front wheels above the road perspective.
+const chaseLens = { fov: 23, height: 2.05, back: 8.3, aim: 0.57 }
+const fieldLens = { fov: 13.5, height: 2.2, back: 13.5, aim: 0.69 }
+export const span = 2.14
+export const baseline = 0.81
 
 // Project three points along each rear light strip with the same camera
 // used to bake the cars. This also foreshortens the far lamp during a slide.
-const pitch = Math.atan2(lens.height - lens.aim, lens.back)
-const height = (span * 4) / 7
-const focal = height / (2 * Math.tan((lens.fov * Math.PI) / 360))
-function anchors(yaw: number) {
+function anchors(yaw: number, lens: typeof chaseLens) {
+  const pitch = Math.atan2(lens.height - lens.aim, lens.back)
+  const height = (span * 4) / 7
+  const focal = height / (2 * Math.tan((lens.fov * Math.PI) / 360))
   const sin = Math.sin(yaw), cos = Math.cos(yaw)
   function point(x: number, y: number, z: number) {
     const d = lens.back - x * sin - z * cos
@@ -34,16 +37,18 @@ function anchors(yaw: number) {
   }
 }
 
-// The bake and the TV share the same lens and pose table. Allocate more
+// The bake, TV and tablet share the same lens and pose table. Allocate more
 // views to the small steering angles that make up most of a lap.
 function sheet(right: number[], detailed: boolean) {
   const angles = [...right.map((n) => -n).reverse(), 0, ...right]
   const scale = detailed ? 2 : 1
   // Keep both dimensions under 2048 even on the shared eight-paint sheet.
   const columns = detailed ? 3 : paints.length
+  const lens = detailed ? chaseLens : fieldLens
   return {
     angles,
-    anchors: angles.map(anchors),
+    lens,
+    anchors: angles.map((angle) => anchors(angle, lens)),
     columns,
     rows: detailed ? angles.length / columns : angles.length,
     width: 294 * scale,

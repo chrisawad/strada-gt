@@ -136,6 +136,7 @@
   --far: max(var(--hud), var(--safe-right));
   --lower: max(3.8cqh, var(--safe-bottom));
   --upper: max(3cqh, var(--safe-top));
+  --pedal-size: clamp(62px, min(10.8cqw, 20.5cqh), 116px);
   user-select: none;
   pointer-events: none;
   color: #fff;
@@ -286,22 +287,22 @@
   bottom: var(--lower);
   font-size: clamp(160px, min(19cqw, 31.5cqh), 385px);
 }
-.announcement,
-.key-help,
-.auto-help,
 .driver-labels {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
+.announcement,
+.key-help,
+.auto-help,
 .driver-label {
   width: max-content;
-  max-width: calc(100% - 6px);
-  overflow: hidden;
+  max-width: calc(100% - 2 * max(var(--edge), var(--far)));
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
+  pointer-events: none;
 }
 .announcement {
   top: 19%;
@@ -328,6 +329,8 @@
   letter-spacing: 0.05em;
 }
 .driver-label {
+  max-width: calc(100% - 6px);
+  overflow: hidden;
   font-size: 12px;
   padding: 4px 8px;
   transform: translate(-50%, -100%);
@@ -486,7 +489,7 @@
   gap: var(--gap);
 }
 .pedals {
-  --size: clamp(62px, min(10.8cqw, 20.5cqh), 116px);
+  --size: var(--pedal-size);
   --gap: clamp(6px, 1.05cqw, 12px);
   position: absolute;
   inset: auto var(--far) var(--lower) var(--edge);
@@ -677,8 +680,13 @@
   top: calc(var(--upper) + clamp(83px, 7cqw, 124px));
   width: clamp(100px, 13.3cqw, 230px);
 }
-.touch .auto-help {
-  bottom: calc(var(--lower) + clamp(94px, 12cqw, 182px));
+@container race (min-aspect-ratio: 1.121) {
+  .touch .auto-help {
+    left: auto;
+    right: var(--far);
+    transform: none;
+    bottom: calc(var(--lower) + var(--pedal-size) + 14px);
+  }
 }
 @container race (max-aspect-ratio: 1.12) {
   .dash {
@@ -795,6 +803,7 @@
     --hud: 3.2cqw;
     --lower: max(4cqh, var(--safe-bottom));
     --upper: max(3.7cqh, var(--safe-top));
+    --pedal-size: clamp(55px, min(20.5cqh, 10.95cqw), 93px);
   }
   .status b {
     font-size: clamp(27px, 9cqh, 46px);
@@ -844,21 +853,11 @@
     width: clamp(70px, 13cqw, 128px);
   }
   .touch .auto-help {
-    bottom: calc(var(--lower) + 17cqh + 11px);
-    left: auto;
-    right: var(--far);
-    transform: none;
     font-size: 10px;
     padding: 5px 8px;
   }
-  .pedals {
-    --size: clamp(55px, min(20.5cqh, 10.95cqw), 93px);
-  }
   .pedals.manual .brake-pad .pedal {
     width: calc(var(--size) * 1.04);
-  }
-  .touch .auto-help {
-    bottom: calc(var(--lower) + 21cqh + 14px);
   }
   .rear-mirror {
     left: 46%;
@@ -884,8 +883,8 @@
     right: 0;
     bottom: calc(100% + var(--gap) + 2px);
   }
-  .pedals {
-    --size: clamp(48px, 13.6cqw, 58px);
+  .dash {
+    --pedal-size: clamp(48px, 13.6cqw, 58px);
   }
 }
 

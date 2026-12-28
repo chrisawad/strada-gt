@@ -102,8 +102,8 @@ export async function createLightRace(
   const view = new DriverView(canvas, track)
   const { budget } = view
   const draw = liteView(canvas, track, undefined, view)
-  // Wait for the car and road before starting the countdown on a cold load.
-  // The driver needs no WebGL context, scene graph, or HD driver texture.
+  // The shared car sheet and road are enough to start. TV Light's detailed
+  // car is optional and loads only when the player can see their own car.
   await Promise.all(view.textures.map((img) => img.decode()))
   view.textures.length = 0
   if (signal.aborted) throw new DOMException('Scene closed', 'AbortError')

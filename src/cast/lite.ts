@@ -20,7 +20,7 @@ import type { DriverView } from '../render/lightRace.ts'
 const image = (name: string) => {
   const img = new Image()
   img.decoding = 'async'
-  img.src = './art/' + name + '.webp' + (name.startsWith('gt-') ? '?views=2' : '')
+  img.src = './art/' + name + '.webp' + (name.startsWith('gt-') ? '?views=3' : '')
   return img
 }
 // All circuits use the same car sheet. Load it once while the TV is on
@@ -144,13 +144,12 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
     g.fillRect(0, 0, 160, 160)
   })
   function drawCar(c: Car, x: number, y: number, width: number, yaw: number, detail?: HTMLImageElement) {
-    const large = !!detail?.naturalWidth
+    const large = detail?.complete && !!detail.naturalWidth
     const atlas = large ? detail : cars
     const sheet = large ? driverSheet : fieldSheet
     const { angles, cellWidth, cellHeight } = sheet
     const turn = clamp(yaw, angles[0], angles[angles.length - 1])
     const tail = x - Math.sin(turn) * 0.95 * width
-    ctx.drawImage(contact, (x + tail) / 2 - 0.758 * width, y - 0.115 * width, width * 1.516, width * 0.27)
     const effects = !local?.budget.sparse || width > 35
     if (trail && effects) {
       const alpha = ctx.globalAlpha
@@ -168,10 +167,10 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
     const angle = angles[i]
     const scale = (width * carSpan) / sheet.width
     ctx.save()
-    // Anchor each pre-rendered view by its rear axle. Even between two
-    // angles the tail follows the continuous heading, with no ghost image.
+    // The wheels and their shadow share one view. Rotating the entire
+    // picture with suspension roll lifts the inside tires off the road.
+    // Let the tail follow the continuous heading between baked views.
     ctx.translate(tail + Math.sin(angle) * 0.95 * width, y)
-    ctx.rotate(c.roll * 0.027)
     ctx.drawImage(
       atlas,
       sheet.column(i, c.paint) * cellWidth,
@@ -513,7 +512,7 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
     }
     if (lens?.hood) local?.cockpit(ctx, c, others, sky)
     else {
-      const detail = !local && cell.width * cell.height >= 0.5 ? driver(c.paint) : undefined
+      const detail = cell.width * cell.height >= 0.5 ? driver(c.paint) : undefined
       drawCar(c, center + (offset * focal) / back, lens?.y ?? area * 0.746, lens?.size ?? focal * 0.36, yaw, detail)
     }
     if (wet) {
