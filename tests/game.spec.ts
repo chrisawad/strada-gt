@@ -44,6 +44,7 @@ test('the menu fits desktops, tablets, narrow phones and short landscape', async
   const errors = logErrors(page)
   await page.goto('./')
   await expect(page.locator('.home')).toBeVisible()
+  await expect(page.locator('.track-stats')).toContainText(' mi')
   await page.evaluate(() => document.fonts.ready)
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height })
@@ -92,17 +93,33 @@ test('the menu fits desktops, tablets, narrow phones and short landscape', async
   await click(page, 'Done')
   await click(page, 'Settings')
   await page.getByLabel('Driver name').fill('Chris')
-  await click(page, 'mph')
+  await click(page, 'km/h')
   await click(page, 'Done')
   await page.reload()
   await expect(page.locator('.track-stats')).toContainText('3 laps')
   await expect(page.locator('.track-stats')).toContainText('Pro')
-  await expect(page.locator('.track-stats')).toContainText('mi')
+  await expect(page.locator('.track-stats')).toContainText(' km')
   await click(page, 'Race setup')
   await expect(page.getByRole('button', { name: 'Jade' })).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(errors).toEqual([])
+})
+
+test.describe('a metric region with an English browser', () => {
+  test.use({ locale: 'en-CA' })
+
+  test('the lobby and speedometer start in metric units', async ({ page }) => {
+    await page.goto('./')
+    await expect(page.locator('.track-stats')).toContainText(' km')
+    await click(page, 'Settings')
+    await expect(page.getByRole('button', { name: 'km/h', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await click(page, 'Very Low')
+    await click(page, 'Done')
+    await click(page, 'Start race')
+    await expect(page.locator('.dial .unit')).toHaveText('km/h')
+    await expect(page.locator('.dial text').last()).toHaveText('320')
+  })
 })
 
 test('lobby stays fixed from the first frame through refresh, fonts and installation', async ({ page }) => {
@@ -475,6 +492,7 @@ test('both new circuits start offline and a handbrake slide earns drift points',
     track: 'harbor',
     mode: 'Time trial',
     throttle: 'Auto',
+    units: 'km/h',
     touch: true,
     reduced: false,
   })

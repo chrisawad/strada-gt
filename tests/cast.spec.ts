@@ -170,7 +170,7 @@ test('the game sends only display frames to Cast, resumes its own session and st
   await expect(display.locator('.driver b')).toHaveText('Vera')
   await expect(display.locator('.seat')).toHaveCount(1)
   await expect.poll(() => frames.some((v) => v.stage === 'running' && v.cars[0].speed > 0)).toBe(true)
-  await expect(display.locator('.speed')).not.toHaveText('0 km/h')
+  await expect(display.locator('.speed')).toHaveText(/^[1-9]\d* mph$/)
   await expect.poll(() => frames.some((v) => v.stage === 'running' && v.time >= 1.2)).toBe(true)
   // Race time on the phone can run ahead of the first complete TV sample.
   // A paused TV deliberately stops counting frames.

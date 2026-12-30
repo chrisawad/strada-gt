@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { speedUnits } from '../src/game/profile.ts'
 import { shiftLights, speedReading } from '../src/ui/speedometer.ts'
+
+test('speed units use the explicit region and fall back to mph without a usable region', () => {
+  for (const locale of ['en-US', 'es-US', 'en-gb', 'cy-GB', 'fr', 'en-001', 'und-ZZ', 'en-XX', '', 'bad_tag'])
+    assert.equal(speedUnits(undefined, locale), 'mph', locale)
+  for (const locale of ['en-CA', 'fr-CA', 'en-AU', 'de-DE', 'zh-Hant-TW', 'ja-JP-u-ca-japanese'])
+    assert.equal(speedUnits(undefined, locale), 'km/h', locale)
+  assert.equal(speedUnits('mph', 'fr-FR'), 'mph')
+  assert.equal(speedUnits('km/h', 'en-US'), 'km/h')
+  assert.equal(speedUnits('invalid', 'en-NZ'), 'km/h')
+})
 
 test('the needle follows road speed across both calibrated scales, without rounding to the digits', () => {
   for (const units of ['km/h', 'mph'] as const) {

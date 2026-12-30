@@ -86,6 +86,7 @@ async function enter(url, name, paint) {
       laps: full ? 1 : 3,
       track: circuit,
       throttle: 'Auto',
+      units: 'km/h',
       quality: process.env.SAVE_RACE ? 'High' : contact || paint === 0 ? 'Very Low' : 'Low',
       sound: paint < 2,
       reduced: !contact,
@@ -225,7 +226,7 @@ async function room(url) {
     console.log('PASS  Very Low and Low drivers race together on Canvas 2D and WebGL')
   }
   await expect(viewer.locator('.driver b')).toHaveText(['Ariel', 'Blair'], wait)
-  await expect(viewer.locator('.speed').first()).not.toHaveText('0 km/h', wait)
+  await expect(viewer.locator('.speed').first()).toHaveText(/^[1-9]\d* km\/h$/, wait)
   expect((await viewer.locator('body').innerText()).includes(code)).toBeFalsy()
   console.log('PASS  TV shows one separate live view per driver in grid order')
   if (process.env.SAVE_CAST) await viewer.screenshot({ path: 'screenshots/tv-live-grid.jpg', quality: 94 })

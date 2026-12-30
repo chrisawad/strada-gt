@@ -21,13 +21,15 @@ Your car takes a cooldown lap while the standings fill in. The official clock st
 
 Select a circuit and press **Start race**. A new driver starts on **Riviera Coast** in a Cobalt car for two laps against three Rookie rivals. **Race setup** changes the number of laps, opponent difficulty, paint and game mode. **Settings** has the driving aids, controls, camera, speed units, sound and graphics quality.
 
-New drivers start with the **Hood** camera, **Auto** graphics, km/h, sound and steering assist. Reduce motion follows your device setting. On touch screens the pedals and automatic acceleration start on. The brake overrides the accelerator. On desktop, hold the accelerator to drive. The game remembers your choices on each device.
+New drivers start with the **Hood** camera, **Auto** graphics, sound and steering assist. Reduce motion follows your device setting. On touch screens the pedals and automatic acceleration start on. The brake overrides the accelerator. On desktop, hold the accelerator to drive. The game remembers your choices on each device.
 
 If **Low** still feels choppy, choose **Settings → Graphics → Very Low → Done**. The game remembers the choice on this device. Very Low uses the same lightweight graphics as TV Light, with its own picture size and a target of 30 frames per second. It keeps the touchscreen controls, all three driving cameras, the hood mirror and multiplayer. Photo mode lets you rotate through a smaller range behind the car. Your TV still has its own graphics setting.
 
 Turn on **Reduce motion** in **Settings** to disable lightning flashes on your device. Thunder follows the game sound setting. When casting, audio plays on the driving device and the TV uses its own reduced motion preference. Each split-screen view follows the same storm.
 
-The **speedometer** shows road speed with a needle and a digital readout. Choose km/h or mph in **Settings** to change both. The lights above the hub follow engine revs and the gear indicator turns red just before an automatic upshift. On TV, larger one- and two-driver views get the speed dial. Smaller split-screen views keep the digital readout.
+On first launch, the game reads the region in your browser's preferred language. The US and UK start with **mph** and miles. Other regions start with **km/h** and kilometers. If the region is unavailable, the game uses **mph**. This works offline without location access. You can change the saved choice under **Settings → Speed**.
+
+The **speedometer** shows road speed with a needle and a digital readout. The lights above the hub follow engine revs and the gear indicator turns red just before an automatic upshift. On TV, larger one- and two-driver views get the speed dial. Smaller split-screen views keep the digital readout.
 
 - **Race** starts you behind three computer drivers, with nine metres between the staggered grid positions. Follow another car closely on a straight to gain speed in its slipstream. Brake before tight corners and stay off the dirt.
 - **Time trial** records a standing-start lap. Your fastest run comes back as a ghost. The split next to your best time compares the two cars at the same point on the circuit. A negative split means you're ahead.

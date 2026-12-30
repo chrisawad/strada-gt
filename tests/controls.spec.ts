@@ -53,7 +53,7 @@ async function phone(p: Page, permission: 'denied' | 'granted') {
   await p.addInitScript(() =>
     localStorage.setItem(
       'strada-gt:v1:driver',
-      JSON.stringify({ sound: false, touch: true, tilt: false, quality: 'Low', throttle: 'Manual' }),
+      JSON.stringify({ sound: false, touch: true, tilt: false, quality: 'Low', throttle: 'Manual', units: 'km/h' }),
     ),
   )
   await p.goto('./')
@@ -73,11 +73,13 @@ test('a new touch driver gets tilt, Hood and Auto, and changed choices survive a
   await expect(selected('Camera')).toHaveText('Hood')
   await expect(selected('Graphics')).toHaveText('Auto')
   await expect(selected('Acceleration')).toHaveText('Auto')
+  await expect(selected('Speed')).toHaveText('mph')
   expect(await page.evaluate(() => (window as any).permissionRequests)).toBe(0)
   await click(page, 'Allow motion access')
   await expect.poll(() => page.evaluate(() => (window as any).orientationListeners)).toBe(1)
   await motion(page, 0, 0)
   await expect(selected('Tilt sensitivity')).toHaveText('Normal')
+  await expect(page.getByRole('switch', { name: /Tilt to drift/ })).toContainText('28 mph')
   await expect(page.getByRole('switch', { name: /Hold landscape/ })).toHaveAttribute('aria-checked', 'true')
   await steering.click()
   await click(page, 'Chase')
@@ -274,7 +276,8 @@ test('the full race surface steers by click, hold and swipe without capturing pe
     expect(box.x + box.width).toBeLessThan(width)
     expect(box.x).toBeGreaterThan(0)
     expect(box.y).toBeGreaterThan(0)
-    await expect(dial.locator('text').last()).toHaveText('320')
+    await expect(dial.locator('.unit')).toHaveText('mph')
+    await expect(dial.locator('text').last()).toHaveText('200')
     expect(
       await dial.evaluate((el) => {
         const b = el.getBoundingClientRect()

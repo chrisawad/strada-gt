@@ -14,6 +14,7 @@ export default defineConfig({
   use: {
     baseURL,
     browserName: 'chromium',
+    locale: 'en-US',
     launchOptions: {
       ...(process.env.USE_CHROME ? { channel: 'chrome' } : {}),
       args: ['--enable-gpu', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling'],

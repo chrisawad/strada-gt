@@ -70,6 +70,23 @@ export function validPaint(n: unknown): n is number {
 }
 export const validLaps = (n: unknown): n is number => n === 1 || n === 2 || n === 3
 
+export function speedUnits(saved: unknown, locale: string): Profile['units'] {
+  if (saved === 'km/h' || saved === 'mph') return saved
+  try {
+    // A language alone doesn't identify a country. Skip world and unknown tags too.
+    const { region } = new Intl.Locale(locale)
+    if (!region || region === '001' || region === 'ZZ') return 'mph'
+    // Unicode CLDR uses mph for the US and UK. Locale also accepts
+    // unassigned region codes, so check those before choosing metric.
+    if (region === 'US' || region === 'GB') return 'mph'
+    if (Intl.DisplayNames && !new Intl.DisplayNames('en', { type: 'region', fallback: 'none' }).of(region))
+      return 'mph'
+    return 'km/h'
+  } catch {
+    return 'mph'
+  }
+}
+
 export function loadProfile(): Profile {
   const p = read('driver') || {}
   const toggle = (key: string, def: boolean) => (typeof p[key] === 'boolean' ? (p[key] as boolean) : def)
@@ -90,7 +107,7 @@ export function loadProfile(): Profile {
     camera: views.includes(p.camera) ? p.camera : 'Hood',
     quality: graphicsLevels.includes(p.quality) ? p.quality : 'Auto',
     sound: toggle('sound', true),
-    units: p.units === 'mph' ? 'mph' : 'km/h',
+    units: speedUnits(p.units, navigator.language),
     reduced: toggle('reduced', matchMedia('(prefers-reduced-motion: reduce)').matches),
     touch: toggle('touch', touch),
   }
