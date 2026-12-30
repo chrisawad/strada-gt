@@ -1,12 +1,14 @@
 # Strada GT
 
-[Play Strada GT](https://chrisawad.github.io/strada-gt/) · [Verify and deploy](https://github.com/chrisawad/strada-gt/actions/workflows/pages.yml)
+**[Play Strada GT](https://chrisawad.github.io/strada-gt/)** · [▶ 4K60 trailer](https://youtu.be/rVVBABwp_M0 "Watch on YouTube")
 
 Strada GT is a 3D arcade racing game for phones, tablets and computers. Choose from six original circuits in Italy, the American Southwest, the Swiss Alps, Japan, Singapore and Finland.
 
-[![Racing alongside a yellow GT car at 174 km/h on Riviera Coast](public/riviera-race.jpg)](https://chrisawad.github.io/strada-gt/)
+[![Watch the one-minute Strada GT trailer on YouTube. Race across a rain-soaked bridge, drift through Singapore and sprint to the finish under the northern lights.](docs/trailer.svg)](https://youtu.be/rVVBABwp_M0)
 
-[Phone gameplay](public/canyon-race.jpg) · [Circuit selection artwork](public/art/cover.webp)
+[0:00 Hakone](https://youtu.be/rVVBABwp_M0?t=0) · [0:20 Harbor](https://youtu.be/rVVBABwp_M0?t=20) · [0:40 Lapland](https://youtu.be/rVVBABwp_M0?t=40)
+
+Screenshots · [Desktop](public/riviera-race.jpg) · [Phone](public/canyon-race.jpg) · [Circuits](public/art/cover.webp)
 
 ## New circuits
 
@@ -133,6 +135,8 @@ pnpm preview
 The production build includes a content-versioned service worker and third-party notices. The browser tests exercise the release at a project subpath. Network tests build an isolated client under `.qa/` and start a temporary loopback signaling server. They never advertise a test room to live players. Set `CONTACT_RACE=1` for a two-browser sideswipe test, `FINISH_RACE=1` to drive all the way to results, or `FOUR_DRIVERS=1` to test four racing clients and a separate TV as drivers leave. Set `USE_CHROME=1` for a locally installed Chrome. An optional `RACE_URL` targets an existing release and limits the network test to its own private room.
 
 ## Deployment
+
+[Verify and deploy](https://github.com/chrisawad/strada-gt/actions/workflows/pages.yml)
 
 [GitHub Actions](.github/workflows/pages.yml) installs the locked dependencies, tests physics and networking, compiles the site, runs Chromium checks and deploys only `dist/` from `main`. Pull requests run verification without deploying. Configure GitHub Pages to use GitHub Actions. The optional repository variable `TURN_WORKER_URL` points to the shared public relay endpoint. Values prefixed with `VITE_` are part of the browser bundle and must be public. No relay credentials belong in the repository.
 
