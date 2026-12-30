@@ -55,6 +55,7 @@ function App() {
   const [room, updateRoom] = useState<RoomView>()
   const live = useRef<Session | null>(null)
   const intent = useRef(0)
+  const askingMotion = useRef(false)
   const [sound] = useState(() => new Sound())
   const [notice, notify] = useState('')
   const update = useUpdate()
@@ -143,17 +144,29 @@ function App() {
     soloRace(false)
     close()
   }
-  function start() {
+  async function prepareDriving() {
+    if (askingMotion.current) return false
     sound.start(settings.sound)
+    // Request access during the tap, before fullscreen can consume the gesture.
+    // Wait for the answer before starting a countdown or joining a room.
+    const access = settings.tilt && tilt.needsPermission() ? tilt.enable() : undefined
     expandGame()
+    if (access) {
+      askingMotion.current = true
+      if (!(await access)) change({ tilt: false })
+      askingMotion.current = false
+    }
+    return true
+  }
+  async function start() {
+    if (!(await prepareDriving())) return
     close()
     restart((i) => i + 1)
     soloRace(true)
   }
   async function join(request: JoinRequest) {
+    if (!(await prepareDriving())) return
     close()
-    sound.start(settings.sound)
-    expandGame()
     const requestId = ++intent.current
     updateRoom({
       status: 'connecting',

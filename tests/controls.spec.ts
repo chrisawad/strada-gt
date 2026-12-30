@@ -19,7 +19,7 @@ async function allowRotation(page: Page) {
   await page.evaluate(() => document.exitFullscreen())
 }
 
-async function phone(p: Page, permission: 'denied' | 'granted') {
+async function motionGate(p: Page, permission: 'denied' | 'granted' | 'pending') {
   await p.addInitScript((allow) => {
     const state = window as any
     state.permissionRequests = 0
@@ -27,6 +27,10 @@ async function phone(p: Page, permission: 'denied' | 'granted') {
     Object.defineProperty(window.DeviceOrientationEvent, 'requestPermission', {
       value: async () => {
         state.permissionRequests++
+        if (allow === 'pending')
+          return new Promise((resolve) => {
+            state.grantMotion = () => resolve('granted')
+          })
         return allow
       },
     })
@@ -41,17 +45,103 @@ async function phone(p: Page, permission: 'denied' | 'granted') {
         state.orientationListeners = Math.max(0, state.orientationListeners - 1)
       return Reflect.apply(remove, window, [event, ...args])
     }) as typeof window.removeEventListener
+  }, permission)
+}
+
+async function phone(p: Page, permission: 'denied' | 'granted') {
+  await motionGate(p, permission)
+  await p.addInitScript(() =>
     localStorage.setItem(
       'strada-gt:v1:driver',
-      JSON.stringify({ sound: false, touch: true, quality: 'Low', throttle: 'Manual' }),
-    )
-  }, permission)
+      JSON.stringify({ sound: false, touch: true, tilt: false, quality: 'Low', throttle: 'Manual' }),
+    ),
+  )
   await p.goto('./')
   await click(p, 'Settings')
   expect(await p.evaluate(() => (window as any).permissionRequests)).toBe(0)
   expect(await p.evaluate(() => (window as any).orientationListeners)).toBe(0)
   await p.getByRole('switch', { name: /Tilt steering/ }).click()
 }
+
+test('a new touch driver gets tilt, Hood and Auto, and changed choices survive a reload', async ({ page }) => {
+  await motionGate(page, 'granted')
+  await page.goto('./')
+  await click(page, 'Settings')
+  const steering = page.getByRole('switch', { name: /Tilt steering/ })
+  const selected = (name: string) => page.getByRole('group', { name }).locator('[aria-pressed=true]')
+  await expect(steering).toHaveAttribute('aria-checked', 'true')
+  await expect(selected('Camera')).toHaveText('Hood')
+  await expect(selected('Graphics')).toHaveText('Auto')
+  await expect(selected('Acceleration')).toHaveText('Auto')
+  expect(await page.evaluate(() => (window as any).permissionRequests)).toBe(0)
+  await click(page, 'Allow motion access')
+  await expect.poll(() => page.evaluate(() => (window as any).orientationListeners)).toBe(1)
+  await motion(page, 0, 0)
+  await expect(selected('Tilt sensitivity')).toHaveText('Normal')
+  await expect(page.getByRole('switch', { name: /Hold landscape/ })).toHaveAttribute('aria-checked', 'true')
+  await steering.click()
+  await click(page, 'Chase')
+  await click(page, 'Very Low')
+  await click(page, 'Done')
+  await page.reload()
+  await click(page, 'Settings')
+  await expect(steering).toHaveAttribute('aria-checked', 'false')
+  await expect(selected('Camera')).toHaveText('Chase')
+  await expect(selected('Graphics')).toHaveText('Very Low')
+  await click(page, 'Done')
+  await click(page, 'Start race')
+  await expect(page.locator('.dash')).toBeVisible()
+  expect(await page.evaluate(() => (window as any).permissionRequests)).toBe(0)
+})
+
+test('default tilt asks once on Start and works without opening Settings', async ({ page }) => {
+  await motionGate(page, 'pending')
+  await page.goto('./')
+  const requests = () => page.evaluate(() => (window as any).permissionRequests)
+  expect(await requests()).toBe(0)
+  await click(page, 'Start race')
+  await click(page, 'Start race')
+  await expect(page.locator('.race')).toHaveCount(0)
+  expect(await requests()).toBe(1)
+  await page.evaluate(() => (window as any).grantMotion())
+  await expect(page.locator('.dash')).toBeVisible()
+  expect(await requests()).toBe(1)
+  await motion(page, 0, 0)
+  await motion(page, 0, 17)
+  await expect(active(page, 'right')).toHaveCount(1)
+  await click(page, 'Pause race')
+  await click(page, 'Restart race')
+  await expect(page.locator('.dash')).toBeVisible()
+  expect(await requests()).toBe(1)
+})
+
+test('declining motion at first start keeps the race playable by touch', async ({ page }) => {
+  await motionGate(page, 'denied')
+  await page.goto('./')
+  await click(page, 'Settings')
+  await expect(page.getByRole('button', { name: 'Allow motion access' })).toBeVisible()
+  expect(await page.evaluate(() => (window as any).permissionRequests)).toBe(0)
+  await click(page, 'Done')
+  await click(page, 'Start race')
+  await expect(page.locator('.dash')).toBeVisible()
+  expect(await page.evaluate(() => (window as any).permissionRequests)).toBe(1)
+  expect(await page.evaluate(() => (window as any).orientationListeners)).toBe(0)
+  await page.mouse.move(60, 300)
+  await page.mouse.down()
+  await expect(active(page, 'left')).toHaveCount(1)
+  await page.mouse.up()
+  await click(page, 'Pause race')
+  await expect(page.getByRole('switch', { name: /Tilt steering/ })).toHaveAttribute('aria-checked', 'false')
+})
+
+test('touch devices without orientation support default to tap steering', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'DeviceOrientationEvent', { value: undefined }))
+  await page.goto('./')
+  await click(page, 'Settings')
+  await expect(page.getByRole('switch', { name: /Tilt steering/ })).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByRole('switch', { name: /Touch controls/ })).toHaveAttribute('aria-checked', 'true')
+})
+
 test('motion permission is explicit and a denial leaves screen steering enabled', async ({ page }) => {
   await phone(page, 'denied')
   await expect(page.getByText(/Motion access was denied/)).toBeVisible()

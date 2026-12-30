@@ -19,7 +19,9 @@ Your car takes a cooldown lap while the standings fill in. The official clock st
 
 ## Start a race
 
-Select a circuit and press **Start race**. **Race setup** changes the number of laps, opponent difficulty, paint and game mode. **Settings** has the driving aids, controls, camera, speed units, sound and graphics quality. On touch screens the accelerator is on by default. The brake overrides it.
+Select a circuit and press **Start race**. A new driver starts on **Riviera Coast** in a Cobalt car for two laps against three Rookie rivals. **Race setup** changes the number of laps, opponent difficulty, paint and game mode. **Settings** has the driving aids, controls, camera, speed units, sound and graphics quality.
+
+New drivers start with the **Hood** camera, **Auto** graphics, km/h, sound and steering assist. Reduce motion follows your device setting. On touch screens the pedals and automatic acceleration start on. The brake overrides the accelerator. On desktop, hold the accelerator to drive. The game remembers your choices on each device.
 
 If **Low** still feels choppy, choose **Settings → Graphics → Very Low → Done**. The game remembers the choice on this device. Very Low uses the same lightweight graphics as TV Light, with its own picture size and a target of 30 frames per second. It keeps the touchscreen controls, all three driving cameras, the hood mirror and multiplayer. Photo mode lets you rotate through a smaller range behind the car. Your TV still has its own graphics setting.
 
@@ -49,13 +51,15 @@ Tap or click the left or right half of the screen for a small steering correctio
 
 Use **Brake** to cut the throttle and scrub speed. Hold **Drift** while turning to slide the rear tires, then release and steer into the slide to catch it. You can slide a thumb between neighboring buttons, hold several controls at once and drag away to release. Steering assist corrects part of the turn. Switch it off in Settings for full control.
 
-For tilt, choose **Settings → Tilt steering** and grant motion access if prompted. Hold the phone at a comfortable angle and press **Center steering**. Try **Gentle** for long sweeping turns or **Quick** for smaller movements. Pressing either side of the screen or using the keyboard overrides tilt until you release. You can recenter from the pause or race menu. The game processes orientation readings on your device and saves just your preferences.
+**Tilt steering** starts on at **Normal** sensitivity on supported touch screens. If your browser needs motion access, allow it when starting or joining a race, or choose **Allow motion access** in Settings to calibrate first. If you decline, tap either side to steer. You can turn tilt back on in Settings or the race menu.
+
+Hold the phone at a comfortable angle and press **Center steering** to recalibrate. Try **Gentle** for long sweeping turns or **Quick** for smaller movements. Pressing either side of the screen or using the keyboard overrides tilt until you release. The game processes orientation readings on your device and saves just your preferences.
 
 Enable **Tilt to drift** under Tilt steering to start a slide with a deeper turn. At 45 km/h (28 mph) or faster, hold the dot in either striped end of the meter for 0.16 seconds. The trigger is 48° on Gentle, 40° on Normal and 32° on Quick, measured from your center. Ease back to regain grip. Press **Brake** to slow down and cancel the slide. Ease the phone back inside the normal steering range before starting another slide. The **Drift** pedal still works with tilt drifting off.
 
 **Hold landscape** is on by default with tilt steering. You can start in portrait. Once you're racing in landscape, the game keeps the view steady through hard turns. To switch back, turn the phone to within 10° of portrait and hold it there for half a second. Keep the screen raised so the motion sensor can tell which way is up. The game requests a screen lock where available and adjusts the playfield if the browser rotates early. Your phone's system rotation settings still apply. Pause to turn the option off.
 
-Switch to **Hood** for the first-person view. A live mirror appears while another driver is close behind. Horn taps carry to nearby drivers in multiplayer. Sound settings apply to the horn too.
+In **Hood** view, a live mirror appears while another driver is close behind. Use the camera button to cycle through **Chase**, **Close** and **Hood**. Horn taps carry to nearby drivers in multiplayer. Sound settings apply to the horn too.
 
 Pause a solo race and choose **Photo mode** to orbit the car. Drag, use the arrow keys or tap the rotate buttons. Zoom with the wheel, plus and minus keys or the zoom buttons. The download button saves a PNG of the 3D scene without the dashboard.
 

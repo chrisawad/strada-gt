@@ -245,16 +245,13 @@ export function TiltOptions({ settings: p, change }: Preferences) {
     const cancel = window.setTimeout(() => confirm(false), 1500)
     return () => clearTimeout(cancel)
   }, [centered])
-  async function toggle() {
+  async function enable() {
     if (asking) return
     show('')
-    if (p.tilt) {
-      change({ tilt: false })
-      return
-    }
     ask(true)
-    if (await tilt.enable()) change({ tilt: true })
-    else
+    const granted = await tilt.enable()
+    change({ tilt: granted })
+    if (!granted)
       show(
         tilt.status() === 'denied'
           ? 'Motion access was denied. Allow motion for this site to use tilt steering.'
@@ -271,7 +268,7 @@ export function TiltOptions({ settings: p, change }: Preferences) {
         <Switch
           title="Tilt steering"
           active={p.tilt}
-          toggle={() => void toggle()}
+          toggle={() => (p.tilt ? change({ tilt: false }) : void enable())}
           small="Turn your phone like a steering wheel."
         />
         {p.tilt && state === 'ready' && (
@@ -328,6 +325,10 @@ export function TiltOptions({ settings: p, change }: Preferences) {
               {centered ? 'Steering centered' : 'Center steering'}
             </button>
           </>
+        ) : state === 'permission' ? (
+          <button type="button" className="secondary" disabled={asking} onClick={enable}>
+            <Smartphone /> Allow motion access
+          </button>
         ) : (
           <p className="hint" role="status">
             {state === 'waiting' || state === 'idle'

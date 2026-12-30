@@ -398,7 +398,7 @@ test('PWA precaches a complete race on a subpath and survives a cold offline rel
   expect(Math.abs(digits - ((angle + 122) * 200) / 244)).toBeLessThan(0.51)
   await page.keyboard.up('ArrowUp')
   await page.keyboard.press('c')
-  await expect(page.locator('.toast')).toHaveText('Close camera')
+  await expect(page.locator('.toast')).toHaveText('Chase camera')
   await pressPause(page)
   const time = await page.locator('.timing b').textContent()
   await click(page, 'Photo mode')

@@ -21,9 +21,11 @@ async function start(page: Page, support: 'lock' | 'reject' | 'absent') {
       },
     })
   await page.addInitScript((support) => {
+    // Model a phone that delivers motion directly, without a permission prompt.
+    Object.defineProperty(window.DeviceOrientationEvent, 'requestPermission', { value: undefined })
     localStorage.setItem(
       'strada-gt:v1:driver',
-      JSON.stringify({ touch: true, tilt: true, tiltDrift: true, sound: false, quality: 'Low', throttle: 'Manual' }),
+      JSON.stringify({ touch: true, tiltDrift: true, sound: false, quality: 'Low', throttle: 'Manual' }),
     )
     const calls: string[] = []
     Object.assign(window, { calls })

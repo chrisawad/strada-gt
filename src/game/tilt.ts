@@ -66,9 +66,12 @@ export class TiltDrift {
 }
 
 type Permission = { requestPermission?: () => Promise<string> }
-type Status = 'idle' | 'waiting' | 'ready' | 'unavailable' | 'denied' | 'insecure'
+type Status = 'idle' | 'permission' | 'waiting' | 'ready' | 'unavailable' | 'denied' | 'insecure'
 const observers = new Set<() => void>()
 let status: Status = 'idle'
+let granted = false
+const needsPermission = () =>
+  !granted && typeof (window.DeviceOrientationEvent as Permission | undefined)?.requestPermission === 'function'
 let angle: number | undefined
 let center: number | undefined
 let degrees = 0
@@ -123,6 +126,10 @@ function start() {
     set('unavailable')
     return
   }
+  if (needsPermission()) {
+    set('permission')
+    return
+  }
   listening = true
   set('waiting')
   window.addEventListener('deviceorientation', receive)
@@ -132,13 +139,15 @@ function start() {
 }
 export const tilt = {
   status: () => status,
+  needsPermission,
   subscribe(fn: () => void) {
     observers.add(fn)
     return () => {
       observers.delete(fn)
     }
   },
-  // Only the user's explicit Enable action invokes a system prompt.
+  // Ask only on a driving or motion-control gesture. A saved preference
+  // doesn't guarantee that this page has permission to read the sensor.
   async enable() {
     const id = ++generation
     if (!window.isSecureContext) {
@@ -150,6 +159,8 @@ export const tilt = {
       return false
     }
     const sensor = window.DeviceOrientationEvent as Permission
+    // An explicit off/on toggle can retry after the browser's permission changes.
+    granted = false
     try {
       if (sensor.requestPermission && (await sensor.requestPermission()) !== 'granted') {
         if (generation === id) set('denied')
@@ -160,7 +171,9 @@ export const tilt = {
       return false
     }
     if (generation !== id) return false
+    granted = true
     center = undefined
+    if (status === 'permission') start()
     return true
   },
   watch() {
