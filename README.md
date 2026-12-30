@@ -6,9 +6,9 @@ Strada GT is a 3D arcade racing game for phones, tablets and computers. Choose f
 
 [![Watch the one-minute Strada GT trailer on YouTube. Race across a rain-soaked bridge, drift through Singapore and sprint to the finish under the northern lights.](docs/trailer.svg)](https://youtu.be/rVVBABwp_M0)
 
-[0:00 Hakone](https://youtu.be/rVVBABwp_M0?t=0) · [0:20 Harbor](https://youtu.be/rVVBABwp_M0?t=20) · [0:40 Lapland](https://youtu.be/rVVBABwp_M0?t=40)
+[0:00 Rain](https://youtu.be/rVVBABwp_M0?t=0 "Hakone Rain") · [0:20 Drift](https://youtu.be/rVVBABwp_M0?t=20 "Harbor Drift") · [0:40 Frost](https://youtu.be/rVVBABwp_M0?t=40 "Lapland Frost")
 
-Screenshots · [Desktop](public/riviera-race.jpg) · [Phone](public/canyon-race.jpg) · [Circuits](public/art/cover.webp)
+Images · [Desktop](public/riviera-race.jpg "Riviera Coast gameplay") · [Phone](public/canyon-race.jpg "Phone gameplay") · [Circuits](public/art/cover.webp "Circuit selection artwork")
 
 ## New circuits
 
