@@ -30,19 +30,25 @@ export function panorama(source: HTMLImageElement, resolution = 1) {
   return canvas
 }
 export const asphaltWidth = 896
-export function pavement(tex: HTMLImageElement, soil: HTMLImageElement | undefined, info: Circuit, resolution = 1) {
+export function pavement(
+  tex: HTMLImageElement,
+  soil: HTMLImageElement | undefined,
+  info: Circuit,
+  resolution = 1,
+) {
+  const snow = info.weather === 'Snow'
   const wet = info.weather === 'Rain',
     port = info.id === 'harbor',
     desert = info.id === 'canyon'
   // Bake gravel, grass or tarmac on both sides of the road so the ground
   // moves in perspective with the asphalt in the very same draw call.
-  const margin = soil ? 512 : 0
+  const margin = soil && !snow ? 512 : 0
   const strip = document.createElement('canvas')
   strip.width = (asphaltWidth + 2 * margin) * resolution
   strip.height = 1024 * resolution
   const ctx = strip.getContext('2d')!
   function edges() {
-    if (!soil?.naturalWidth) return
+    if (!soil?.naturalWidth || snow) return
     ctx.save()
     for (const x of [-margin, asphaltWidth]) {
       ctx.fillStyle = wet ? '#142328' : port ? '#161328' : desert ? '#c07c50' : '#546235'
@@ -72,7 +78,7 @@ export function pavement(tex: HTMLImageElement, soil: HTMLImageElement | undefin
   }
   if (soil && !soil.complete) soil.addEventListener('load', edges, { once: true })
   function paint() {
-    ctx.fillStyle = '#41444d'
+    ctx.fillStyle = snow ? '#7589ae' : '#41444d'
     ctx.fillRect(0, 0, 896, 1024)
     if (tex.naturalWidth) {
       ctx.globalAlpha = 0.57
@@ -94,11 +100,19 @@ export function pavement(tex: HTMLImageElement, soil: HTMLImageElement | undefin
       }
     }
     const shade = ctx.createLinearGradient(0, 0, 896, 0)
-    shade.addColorStop(0, '#13172890')
-    shade.addColorStop(0.22, '#16182549')
-    shade.addColorStop(0.48, '#f2daba29')
-    shade.addColorStop(0.67, '#a6a2ad10')
-    shade.addColorStop(1, '#14172785')
+    if (snow) {
+      shade.addColorStop(0, '#dfedffcb')
+      shade.addColorStop(0.18, '#adc7e94a')
+      shade.addColorStop(0.48, '#23436a40')
+      shade.addColorStop(0.8, '#bcd1e81f')
+      shade.addColorStop(1, '#dfedffcb')
+    } else {
+      shade.addColorStop(0, '#13172890')
+      shade.addColorStop(0.22, '#16182549')
+      shade.addColorStop(0.48, '#f2daba29')
+      shade.addColorStop(0.67, '#a6a2ad10')
+      shade.addColorStop(1, '#14172785')
+    }
     ctx.fillStyle = shade
     ctx.fillRect(0, 0, 896, 1024)
     if (wet || port) {
@@ -124,7 +138,7 @@ export function pavement(tex: HTMLImageElement, soil: HTMLImageElement | undefin
       ctx.fillStyle = mark
       ctx.fillRect(x - 29, 0, 58, 1024)
     }
-    if (!wet && !port) {
+    if (!wet && !port && !snow) {
       // Warm, directional variation in the pavement, baked just once.
       for (const t of [63, 564]) {
         ctx.save()

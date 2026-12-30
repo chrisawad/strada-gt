@@ -6,6 +6,7 @@ import { roadSurface } from './road.ts'
 import { fixtures } from './furniture.ts'
 import { carKit, vehicle } from './vehicle.ts'
 import { rainfall } from './rain.ts'
+import { snowfall } from './snow.ts'
 import { reflection } from './reflection.ts'
 import { tireEffects } from './effects.ts'
 import { createMirror } from './mirror.ts'
@@ -26,6 +27,7 @@ export async function createWorld(
   signal: AbortSignal,
 ) {
   const wet = track.info.weather === 'Rain'
+  const snow = !!track.snow
   const art = await loadArt(track.info.id, wet)
   if (signal.aborted) throw new DOMException('Scene closed', 'AbortError')
   const software = quality === 'TV software'
@@ -54,6 +56,8 @@ export async function createWorld(
   scene.add(backdrop(light, tv), road)
   const rain = wet ? rainfall(track, light, compact, tv) : null
   if (rain) scene.add(rain.group)
+  const winter = snow ? snowfall(track, light, compact, tv) : null
+  if (winter) scene.add(winter.group)
   const closeKit = carKit(!compactTV),
     farKit = carKit(false, tv)
   let playerKit = closeKit
@@ -61,15 +65,17 @@ export async function createWorld(
   const effects = tireEffects(track, compact)
   scene.add(player.group, effects.group)
   const reflectionPass =
-    !compact && (wet || track.info.id === 'harbor')
+    !compact && (wet || track.info.id === 'harbor' || (snow && !tv))
       ? reflection(renderer, scene, light, [
           road,
           effects.group,
           scene.getObjectByName('ground')!,
           ...(rain ? [rain.group] : []),
+          ...(winter ? [winter.group] : []),
         ])
       : null
   const others: ReturnType<typeof vehicle>[] = []
+  const rivalTracks = new Map<number, ReturnType<typeof tireEffects>>()
   const target = new THREE.Vector3()
   const frame = canvas.parentElement?.querySelector<HTMLElement>('.rear-mirror')
   let mirror: ReturnType<typeof createMirror> | undefined
@@ -134,7 +140,7 @@ export async function createWorld(
       // projection so the frustum also rejects geometry beyond the rain fog.
       // Include rounded 720p sizes on surfaces such as 1918 × 1078.
       light.simpleTV.value = w * h <= 1280 * 720 * 1.01 ? 1 : 0
-      camera.far = light.simpleTV.value ? (wet ? 390 : 720) : 1700
+      camera.far = snow ? (light.simpleTV.value ? 380 : 510) : light.simpleTV.value ? (wet ? 390 : 720) : 1700
       // At 360p and in small splits reuse the simpler vehicle geometry.
       const kit = w * h < 600 * 600 ? farKit : closeKit
       if (kit !== playerKit) {
@@ -144,6 +150,7 @@ export async function createWorld(
     }
     if (!tile && countdown < 0) adapt(dt)
     if (!tile?.id) light.clock.value += dt
+    light.auroraTime.value = reduced ? 0 : light.clock.value
     light.speed.value = c.speed
     light.signal.value = countdown
     const f = track.sample(c.s, c.x)
@@ -169,7 +176,8 @@ export async function createWorld(
     const cast = (model: typeof player, car: Car) => {
       const { position: p, rotation: r } = model.group
       const slot = light.shadowCount.value++
-      if (wet || track.info.id === 'harbor')
+      winter?.wake(slot, car)
+      if (wet || snow || track.info.id === 'harbor')
         light.motion.value[slot].set(p.y, car.speed, car.braking ? 1 : 0, r.x)
       const shadow = light.silhouettes.value[slot]
       shadow.set(p.x, p.z, Math.cos(r.y), -Math.sin(r.y))
@@ -269,17 +277,40 @@ export async function createWorld(
         if (gap < 84 && opacity > 0.65) cast(model, rival)
       }
     }
+    if (winter && !tile && (!photo || results) && dt > 0) {
+      for (const rival of rivals) {
+        if (rivalTracks.has(rival.paint) || Math.abs(delta(rival.s - c.s, track.length)) > 96) continue
+        const trail = tireEffects(track, true)
+        rivalTracks.set(rival.paint, trail)
+        effects.group.add(trail.group)
+      }
+      // Let old tracks fade when the driver moves away or leaves the race.
+      for (const [paint, trail] of rivalTracks) {
+        const rival = rivals.find((r) => r.paint === paint && Math.abs(delta(r.s - c.s, track.length)) <= 96)
+        trail.update(rival, dt, reduced)
+      }
+    }
     const area = tile ? tile.width * tile.height : 1
-    rain?.update(c, camera, reduced && (!photo || results), area < 1, canvas.width * canvas.height * area, storm)
+    winter?.update(c, reduced && (!photo || results), area < 1, canvas.width * canvas.height * area)
+    rain?.update(
+      c,
+      camera,
+      reduced && (!photo || results),
+      area < 1,
+      canvas.width * canvas.height * area,
+      storm,
+    )
     light.reflecting.value = 0
     if (reflectionPass && (tile ? tvReflections : scale > 0.77)) reflectionPass.render(camera, f)
     renderer.render(scene, camera)
     if (showing && frame) {
       mirror ??= createMirror(renderer, scene, track, frame, compact)
       light.reflecting.value = 0
-      if (rain) rain.group.visible = false
+      const weather = rain ?? winter
+      const visible = weather?.group.visible
+      if (weather) weather.group.visible = false
       mirror.render(c, player.group)
-      if (rain) rain.group.visible = true
+      if (weather) weather.group.visible = !!visible
     } else mirror?.hide()
   }
   const project = (car: Car) => {

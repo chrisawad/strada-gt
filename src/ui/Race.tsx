@@ -352,7 +352,7 @@ export function Race({
     ref.current?.resume()
   }
   const idle = r?.phase === 'running' && r.car.s < 0 && r.car.speed < 0.5
-  const turn = r && aheadLimit(track, r.car.s, 23, 83)
+  const turn = r && aheadLimit(track, r.car.s, 23, 83, r.car.x)
   const caution = !!turn && r && r.car.speed > turn.speed - 1 && turn.curve !== 0
   return (
     <main className={'race' + (settings.touch ? ' touch' : '') + (settings.reduced ? ' still' : '')}>

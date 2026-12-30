@@ -1,5 +1,6 @@
 import { clamp, random } from './math.ts'
-import type { Car } from './drive.ts'
+import { hz, type Car } from './drive.ts'
+import { snowGust, type SnowSection } from './frost.ts'
 import { thunderKinds, type Storm } from './storm.ts'
 
 type ThunderClips = Partial<Record<(typeof thunderKinds)[number], AudioBuffer>>
@@ -144,7 +145,16 @@ export class Sound {
     }
     source.start()
   }
-  tick(c: Car, throttle: number, other: Car[], running: boolean, horn = 0, wet = false, storm?: Storm) {
+  tick(
+    c: Car,
+    throttle: number,
+    other: Car[],
+    running: boolean,
+    horn = 0,
+    wet = false,
+    storm?: Storm,
+    snow?: SnowSection,
+  ) {
     const ctx = this.audio
     if (!running) this.lastThunder = -1
     if (!ctx || !this.enabled || !this.master) return
@@ -182,13 +192,27 @@ export class Sound {
     // Broadband patter at rest, building to the hiss of water under load.
     set(rain.amp.gain, wet ? 0.085 + 0.14 * clamp(c.speed / 53) + 0.012 * Math.sin(t * 1.73) : 0)
     set(rain.filter.frequency, 3980 - 19 * c.speed + 260 * Math.sin(t * 0.83), 0.13)
-    set(wind.amp.gain, (c.speed / 72) ** 2 * 0.42)
-    set(wind.filter.frequency, 220 + 5.3 * c.speed)
-    set(skid.amp.gain, c.skid * (wet ? 0.42 : 0.84), 0.035)
-    set(skid.filter.frequency, 1010 + Math.abs(c.steer) * 325 + Math.sin(t * 46) * 55)
+    const gust = snow ? snowGust(c.s, c.ticks / hz, snow) : 0
+    set(wind.amp.gain, (c.speed / 72) ** 2 * 0.42 + (snow ? 0.084 + 0.22 * gust : 0))
+    set(wind.filter.frequency, 220 + 5.3 * c.speed + 248 * gust)
+    set(skid.amp.gain, c.skid * (snow ? 0.34 : wet ? 0.42 : 0.84), 0.035)
+    set(
+      skid.filter.frequency,
+      (snow ? 528 + snow.ice * 630 : 1010) + Math.abs(c.steer) * 325 + Math.sin(t * 46) * 55,
+    )
     set(intake.amp.gain, throttle * 0.22)
     set(intake.filter.frequency, 130 + revs * 0.127)
-    set(road.amp.gain, (c.speed / 72) * (wet ? 0.34 : 0.104))
+    if (snow) {
+      // Amplitude-modulate the tire noise by distance so the crunch slows
+      // with the wheels. On ice it turns into a much thinner, steady hiss.
+      const crunch = 0.76 + 0.22 * Math.sin(c.s * 2.7) + 0.19 * Math.sin(c.s * 7.29)
+      const powder = clamp(Math.abs(c.x - snow.line) / 5)
+      set(road.filter.frequency, 870 + 780 * snow.ice + 170 * crunch, 0.02)
+      set(road.amp.gain, clamp(c.speed / 16) * (0.23 + 0.15 * powder) * (1 - 0.67 * snow.ice) * crunch, 0.012)
+    } else {
+      set(road.filter.frequency, 2450)
+      set(road.amp.gain, (c.speed / 72) * (wet ? 0.34 : 0.104))
+    }
     if (c.hit > this.lastHit + 0.14 || (c.shift > 0 && !this.shift)) {
       bump.amp.gain.cancelScheduledValues(t)
       bump.amp.gain.setValueAtTime(c.hit > 0.08 ? c.hit * 2.9 : 0.37, t)

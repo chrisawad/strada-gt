@@ -76,7 +76,7 @@ export class LightMirror {
       const side = (p.x - eye.x) * cos + (p.z - eye.z) * sin
       return { x: w / 2 + side * scale, y: h * 0.29 + 1.4 * scale, scale, heading: p.heading }
     }
-    g.fillStyle = track.info.id === 'harbor' ? '#38244f' : '#434e45'
+    g.fillStyle = track.snow ? '#9db6d7' : track.info.id === 'harbor' ? '#38244f' : '#434e45'
     g.fillRect(0, 0, w, h)
     if (sky.width) {
       const left = -mod(angle / TAU + 0.5, 1) * w
@@ -90,7 +90,7 @@ export class LightMirror {
     g.beginPath()
     for (const p of rows) g.lineTo(p.x - edge * p.scale, p.y)
     for (let i = rows.length - 1; i >= 0; i--) g.lineTo(rows[i].x + edge * rows[i].scale, rows[i].y)
-    g.fillStyle = '#30323b'
+    g.fillStyle = track.snow ? (track.snow(c.s).ice > 0.6 ? '#486b99' : '#778fb4') : '#30323b'
     g.fill()
     g.strokeStyle = '#dde1eb'
     g.lineWidth = 1.4

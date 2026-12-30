@@ -22,8 +22,8 @@ const rules = raceRules(settings, { load: () => null, save: () => {} })
 const act = (s: RaceState, seat: number, command: 'start' | 'grid' | 'ready') =>
   rules.act(s, seat, { command, heat: s.heat })
 const guest = { name: 'Sam', paint: 0, assist: false, token: 'must-never-leak' }
-const start = (count = 2) => {
-  const s = rules.start(host, guest)
+const start = (count = 2, track: 'riviera' | 'lapland' = 'riviera') => {
+  const s = rules.start({ ...host, track }, guest)
   while (s.drivers.length < count) rules.enqueue(s, guest)
   assert.equal(act(s, 0, 'start'), true)
   assert.equal(act(s, 0, 'ready'), true)
@@ -272,9 +272,13 @@ test('guest departures preserve pending controls and reindex the remaining drive
   assert.equal(s.cars[1].nos, nosCapacity - 2)
 })
 
-for (const count of [2, 4]) {
-  test(`${count} clients and the host agree with the shared race through the finish and rematch`, () => {
-    const s = start(count)
+for (const [count, circuit] of [
+  [2, 'riviera'],
+  [4, 'riviera'],
+  [4, 'lapland'],
+] as const) {
+  test(`${count} clients and the host agree through the finish and rematch on ${circuit}`, () => {
+    const s = start(count, circuit)
     s.startAt = Date.now() - 200000
     const track = getTrack(s.track)
     const field = s.cars.map(cloneCar)

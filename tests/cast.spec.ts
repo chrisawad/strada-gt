@@ -627,3 +627,45 @@ test('a 30 Hz Light receiver uses the graphics surface, recovers after load and 
     height: 720,
   })
 })
+
+test('Lapland keeps all four TV views and the same drivers across 3D and Light', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('response', (r) => {
+    if (r.status() >= 400) errors.push(r.url())
+  })
+  page.on('console', (m) => {
+    if (m.type() === 'error' && /shader|webgl/i.test(m.text())) errors.push(m.text())
+  })
+  await page.route('https://www.gstatic.com/cast/sdk/libs/caf_receiver/**', (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: sdk }),
+  )
+  await page.goto('./receiver.html')
+  await send(page, { type: 'hello' })
+  // Exercise the village, forest, switchbacks and ice in the same frame.
+  const snapshot: Frame = { ...frame(4, 1), track: 'lapland', units: 'mph', time: 83 }
+  snapshot.cars.forEach((car, i) => {
+    car.s = [2360, 1305, 697, 7][i]
+  })
+  const screen = page.locator('#screen')
+  for (const graphics of ['3D', 'Light'] as const) {
+    await send(page, { type: 'raceState', snapshot, graphics })
+    await expect(screen).toHaveAttribute('data-view', graphics.toLowerCase())
+    await expect(screen).toHaveAttribute('data-weather', 'Snow')
+    await expect(page.locator('.driver b')).toHaveText(['Ari', 'Leo', 'Max', 'Eva'])
+    await expect(page.locator('.speed')).toHaveText(['89 mph', '101 mph', '112 mph', '123 mph'])
+    await expect(page.locator('.seat')).toHaveCount(4)
+    const context = await screen.locator('canvas.track').evaluate((el: HTMLCanvasElement) => {
+      return el.getContext('2d') ? 'Light' : el.getContext('webgl2') ? '3D' : 'missing'
+    })
+    expect(context).toBe(graphics)
+    if (process.env.SAVE_CAST) {
+      await page.waitForTimeout(450)
+      await page.screenshot({ path: 'screenshots/lapland-tv-' + graphics + '.jpg', quality: 94 })
+    }
+    snapshot.revision++
+  }
+  expect(errors).toEqual([])
+})

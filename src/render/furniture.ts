@@ -1,13 +1,14 @@
 import * as THREE from 'three'
 import type { Track } from '../game/tracks.ts'
 import { evening } from './night.ts'
-import { chevron } from './chevron.ts'
+import { chevron, iceBoard } from './chevron.ts'
+import { iceMarkers } from '../game/frost.ts'
 import { TAU } from '../game/math.ts'
 import { canvasMap, meshData, MeshBuilder, tileScenery, type XYZ } from './art.ts'
 import { lighting, type Lighting } from './light.ts'
 
 const yellow = '#ffda21'
-function signage() {
+function signage(winter: boolean) {
   return canvasMap(2048, 1024, (ctx) => {
     const rect = (x: number, y: number, w: number, h: number, c: string) => {
       ctx.fillStyle = c
@@ -42,6 +43,7 @@ function signage() {
       rect(x + 22, 278, 340, 212, '#101720')
       caption(String(n), x + 183, 393, 165, '#ffffff')
     })
+    if (winter) ctx.drawImage(iceBoard(), 1664, 256)
     rect(0, 512, 1024, 256, '#14171e')
     rect(1024, 512, 1024, 256, yellow)
     caption('STRADA', 365, 649, 144, '#f9f9fb')
@@ -59,7 +61,8 @@ function signage() {
 export function fixtures(track: Track, light: Lighting, tv = false) {
   const group = new THREE.Group()
   const solid = new MeshBuilder()
-  if (track.info.id === 'hakone' || track.info.id === 'harbor') group.add(evening(track, solid, light))
+  if (track.info.id === 'hakone' || track.info.id === 'harbor' || track.snow)
+    group.add(evening(track, solid, light))
   const screens: number[] = [],
     coords: number[] = [],
     ids: number[] = []
@@ -81,6 +84,7 @@ export function fixtures(track: Track, light: Lighting, tv = false) {
       [1024, 512, 1024],
       [0, 768, 1024],
       [1024, 768, 1024],
+      [1664, 256, 384],
     ][tile]
     const u = (left + 3) / 2048,
       v = 1 - (top + 253) / 1024,
@@ -132,7 +136,14 @@ export function fixtures(track: Track, light: Lighting, tv = false) {
       const s = (i * track.length) / n,
         t = ((i + 1) * track.length) / n
       const f = track.near(s)
-      if (quay && Math.sin(s * 0.012) < -0.09) {
+      if (track.snow) {
+        if (i % 3 === 0 && Math.min(s, track.length - s) > 2) {
+          const x = (width + 1.97) * side
+          box(s, x, 0.84, 0.104, 1.97, 0.104, 0xd51c23, 3)
+          box(s, x, 1.43, 0.112, 0.245, 0.112, 0xfffdeb, 4)
+          box(s, x, 1.86, 0.117, 0.1, 0.117, 0xffe092, 4)
+        }
+      } else if (quay && Math.sin(s * 0.012) < -0.09) {
         solid.quad(guard(s, 0, -0.28), guard(s, 0, 0.83), guard(t, 0, 0.83), guard(t, 0, -0.28), 0xc7b69b, 2)
         solid.quad(
           guard(s, -0.07, 0.83),
@@ -150,7 +161,7 @@ export function fixtures(track: Track, light: Lighting, tv = false) {
         }
         box(s, (rail + 0.08) * side, 0.26, 0.16, 0.99, 0.17, 0x65686b, 1)
       }
-      if (!wall && i % 3 === 0) {
+      if (!wall && !track.snow && i % 3 === 0) {
         box(s, rail * side, 0.91, 0.13, 0.35, 0.12, 0xdfdbcb)
         box(s - 0.066, rail * side, 0.97, 0.11, 0.11, 0.034, side === 1 ? 0xfc5321 : 0xffdf9e, 3)
       }
@@ -176,6 +187,15 @@ export function fixtures(track: Track, light: Lighting, tv = false) {
     }
   }
 
+  if (track.snow) {
+    for (const s of iceMarkers) {
+      const side = Math.sign(track.near(s).curve) || 1
+      const x = (rail + 0.8) * side
+      box(s, x, 1.26, 0.11, 3.2, 0.11, 0x515568)
+      board(s - 0.1, x, 1.35, 2.54, 1.69, 10, side * 0.26)
+      markers.push(s)
+    }
+  }
   // Physical timing gantry, start lamps and track banners.
   for (const sign of [-1, 1]) {
     box(0, (width + 1.42) * sign, 3.68, 0.83, 7.63, 1.4, 0x24262c)
@@ -217,6 +237,7 @@ export function fixtures(track: Track, light: Lighting, tv = false) {
   }
   // Sponsor hoardings in the runoff face the approach to each bend.
   for (let i = 45, k = 0; i < track.length - 25; i += 86, k++) {
+    if (track.snow && (track.snow(i).lake || k % 3 !== 1)) continue
     const f = track.near(i)
     const sign = f.curve > 0 ? -1 : 1
     if (
@@ -292,7 +313,7 @@ export function fixtures(track: Track, light: Lighting, tv = false) {
     meshData(screens, coords, ids),
     new THREE.ShaderMaterial({
       defines: tv ? { TV_CIRCUIT: light.sceneId.value } : {},
-      uniforms: { ...light, signs: { value: signage() } },
+      uniforms: { ...light, signs: { value: signage(!!track.snow) } },
       side: THREE.DoubleSide,
       vertexShader: `
       varying vec3 world;varying vec2 vTex;

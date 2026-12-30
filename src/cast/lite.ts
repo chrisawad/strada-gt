@@ -1,4 +1,6 @@
 import { paintEdges } from './markings.ts'
+import { flurries, startBridge } from './frost.ts'
+import { iceMarkers, lodges, pineTiles, snowSpray } from '../game/frost.ts'
 import { baseline, driverSheet, fieldSheet, nearestView, span as carSpan } from './angles.ts'
 import { LightChase } from './chase.ts'
 import { asphaltWidth, cliffs, containerStack, panorama, pavement } from './scenery.ts'
@@ -7,7 +9,7 @@ import { clamp, delta, mod, TAU } from '../game/math.ts'
 import { bridges, type Track } from '../game/tracks.ts'
 import type { Storm } from '../game/storm.ts'
 import { boltSize, lightningAtlas, strikeHeading } from '../render/lightning.ts'
-import { chevron } from '../render/chevron.ts'
+import { chevron, iceBoard } from '../render/chevron.ts'
 import { paintedCanvas } from '../render/paintedCanvas.ts'
 import { paintJet } from '../render/nitrous.ts'
 import type { Tile } from '../render/world.ts'
@@ -39,6 +41,7 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
   // Smaller offscreen surfaces cut the memory and sampling cost of each
   // roadside texture to a quarter on the device running the simulation.
   const resolution = local ? 0.5 : 1
+  const snow = track.snow
   const desert = track.info.id === 'canyon',
     coast = track.info.id === 'riviera',
     wet = track.info.weather === 'Rain',
@@ -52,35 +55,59 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
   }
   const sky = panorama(source(art?.sky, track.info.id), resolution),
     cars = prepareCars(),
-    trees = port ? null : source(desert ? art?.shrubs : art?.leaves, desert ? 'scrub' : 'vegetation')
+    trees = port
+      ? null
+      : source(desert ? art?.shrubs : art?.leaves, snow ? 'lapland-pines' : desert ? 'scrub' : 'vegetation')
   local?.textures.push(cars)
-  const asphalt = source(art?.road, 'asphalt')
+  const asphalt = source(art?.road, snow ? 'lapland-ice' : 'asphalt')
   const rock = coast || desert ? source(art?.stone, desert ? 'sandstone' : 'stone') : undefined
-  const ground = coast ? undefined : port ? asphalt : desert ? rock : source(art?.grass, 'grass')
+  const ground = coast || snow ? undefined : port ? asphalt : desert ? rock : source(art?.grass, 'grass')
   const road = pavement(asphalt, ground, track.info, resolution)
   const bolts = wet ? (art?.bolts?.image ?? lightningAtlas(resolution)) : null
   const boltPixels = boltSize * resolution
-  const cloud = wet || port
+  const cloud =
+    wet || port || snow
+      ? paintedCanvas(64, 64, (g) => {
+          const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+          fade.addColorStop(0, snow ? '#ecf5ffc0' : wet ? '#deefff91' : '#e3c2ee88')
+          fade.addColorStop(1, 'transparent')
+          g.fillStyle = fade
+          g.fillRect(0, 0, 64, 64)
+        })
+      : null
+  const bridge = snow ? startBridge() : null
+  const warning = snow ? iceBoard() : null
+  const amber = snow
     ? paintedCanvas(64, 64, (g) => {
-        const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32)
-        fade.addColorStop(0, wet ? '#deefff91' : '#e3c2ee88')
-        fade.addColorStop(1, 'transparent')
-        g.fillStyle = fade
+        const glow = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+        glow.addColorStop(0, '#fff4a5')
+        glow.addColorStop(0.12, '#ffb65a97')
+        glow.addColorStop(1, '#ff6c0500')
+        g.fillStyle = glow
         g.fillRect(0, 0, 64, 64)
       })
     : null
-  const base = wet ? '#263c39' : port ? '#29233f' : desert ? '#ad6740' : coast ? '#59492e' : '#628143'
+  const cabins = snow ? source(null, 'lapland-lodges') : null
+  const sites = new Map(snow ? lodges.map(([s, x]) => [Math.round(mod(s, track.length) / 8), x]) : [])
+  const base = snow
+    ? '#96aecb'
+    : wet
+      ? '#263c39'
+      : port
+        ? '#29233f'
+        : desert
+          ? '#ad6740'
+          : coast
+            ? '#59492e'
+            : '#628143'
   const crags = rock ? cliffs(rock, resolution) : []
   const stacks = port ? [containerStack(true), containerStack(false)] : []
   const markers = [chevron(true, port), chevron(false, port)]
   const jet = paintedCanvas(96, 192, paintJet)
   const halfWidth = track.info.width + 0.74
-  const treeRects = desert
-    ? [
-        [0.005, 0.21, 0.045, 1],
-        [0.207, 0.469, 0.045, 0.61],
-      ]
-    : coast
+  const treeRects = snow
+    ? pineTiles
+    : desert
       ? [
           [0.001, 0.312, 0.021, 0.86],
           [0.313, 0.43, 0.018, 0.999],
@@ -92,7 +119,7 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
   function plant(x: number, y: number, size: number, species: number) {
     if (!trees?.naturalWidth) return
     const [u, v, b, t] = treeRects[species]
-    const width = (2 * size * (v - u)) / (t - b)
+    const width = ((snow ? 1.5 : 2) * size * (v - u)) / (t - b)
     if (!coast && size > 40)
       ctx.drawImage(contact, x - width * 0.55, y - width * 0.07, width * 1.1, width * 0.14)
     ctx.drawImage(
@@ -120,21 +147,22 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
     }
     return tile
   }
-  const trail = wet || port
-    ? paintedCanvas(64, 160, (r) => {
-        const glow = r.createRadialGradient(32, 32, 0, 32, 32, 32)
-        glow.addColorStop(0, '#ff44319c')
-        glow.addColorStop(0.4, '#ef201050')
-        glow.addColorStop(1, '#ef201000')
-        r.fillStyle = glow
-        r.scale(1, 2.5)
-        r.fillRect(0, 0, 64, 64)
-        // Break up the reflected light into wet, rippled patches.
-        r.globalCompositeOperation = 'destination-out'
-        r.fillStyle = '#0006'
-        for (let i = 0; i < 64; i += 2) r.fillRect(0, i, 64, 0.35 + 0.25 * Math.sin(i * 4))
-      })
-    : null
+  const trail =
+    wet || port || snow
+      ? paintedCanvas(64, 160, (r) => {
+          const glow = r.createRadialGradient(32, 32, 0, 32, 32, 32)
+          glow.addColorStop(0, '#ff44319c')
+          glow.addColorStop(0.4, '#ef201050')
+          glow.addColorStop(1, '#ef201000')
+          r.fillStyle = glow
+          r.scale(1, 2.5)
+          r.fillRect(0, 0, 64, 64)
+          // Break up the reflected light into wet, rippled patches.
+          r.globalCompositeOperation = 'destination-out'
+          r.fillStyle = '#0006'
+          for (let i = 0; i < 64; i += 2) r.fillRect(0, i, 64, 0.35 + 0.25 * Math.sin(i * 4))
+        })
+      : null
   const contact = paintedCanvas(160, 160, (g) => {
     const shade = g.createRadialGradient(80, 80, 0, 80, 80, 80)
     shade.addColorStop(0, '#0a0911e8')
@@ -143,6 +171,8 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
     g.fillStyle = shade
     g.fillRect(0, 0, 160, 160)
   })
+  let coldVapor = false
+  let vaporTime = 0
   function drawCar(c: Car, x: number, y: number, width: number, yaw: number, detail?: HTMLImageElement) {
     const large = detail?.complete && !!detail.naturalWidth
     const atlas = large ? detail : cars
@@ -209,6 +239,32 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
       ctx.stroke()
     }
     ctx.restore()
+    if (cloud && coldVapor && effects && c.speed < 4 && width > 24) {
+      const alpha = ctx.globalAlpha
+      for (const side of [-1, 1]) {
+        const age = mod(vaporTime * 1.21 + side * 0.23 + c.paint * 0.37, 1)
+        const size = width * (0.13 + 0.32 * age)
+        ctx.globalAlpha = alpha * Math.sin(age * Math.PI) * 0.74
+        ctx.drawImage(cloud, tail + side * width * 0.175 - size * 0.5, y - size * 0.77, size, size)
+      }
+      ctx.globalAlpha = alpha
+    }
+    if (snow && cloud && coldVapor && effects && c.speed > 7) {
+      const intensity = snowSpray(snow(c.s), c.x)
+      if (intensity < 0.11) return
+      // Two soft wakes from the contact patches. Keep the wheel and its
+      // shadow visible, and spread powder sideways during a slide.
+      const alpha = ctx.globalAlpha
+      const power = clamp(c.speed / 36)
+      for (const side of [-1, 1]) {
+        const drift = Math.sin(11 * vaporTime + side * 2 + c.paint)
+        const size = width * (0.43 + 0.55 * power + 0.07 * drift)
+        ctx.globalAlpha = alpha * intensity * power * (0.64 - drift * 0.08)
+        const x = tail + width * (side * (0.45 + 0.08 * power) - c.slip * 0.44)
+        ctx.drawImage(cloud, x - size * 0.55, y - size * 0.27, size * 1.1, size * 0.52)
+      }
+      ctx.globalAlpha = alpha
+    }
     if (cloud && effects && ((wet && c.speed > 7) || (port && Math.abs(c.slip) > 0.1))) {
       const extent = width * clamp(c.speed / 49, 0.28, 1.13)
       for (const side of [-1, 1])
@@ -221,7 +277,9 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
         )
     }
   }
-  return (c: Car, others: Car[], cell: Tile, results = false, clock = 0, storm?: Storm) => {
+  return (c: Car, others: Car[], cell: Tile, results = false, clock = 0, storm?: Storm, reduced = false) => {
+    coldVapor = !!snow && !reduced
+    vaporTime = clock
     const w = canvas.width * cell.width,
       h = canvas.height * cell.height
     // Lower resolutions should also save CPU time. A tile smaller than
@@ -251,11 +309,16 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
     ctx.fillStyle = base
     ctx.fillRect(0, 0, w, h)
     if (sky.width) {
-      const u = mod(skyAngle / TAU + (coast ? 0.408 : desert ? 0.555 : wet ? 0.5 : port ? 0.474 : 0.824), 1)
+      const u = mod(
+        skyAngle / TAU + (snow ? 0.365 : coast ? 0.408 : desert ? 0.555 : wet ? 0.5 : port ? 0.474 : 0.824),
+        1,
+      )
       const period = (TAU * focal) / (coast ? 1.5 : 2)
       const panoramaH = Math.max(h * 1.02, period / 3)
       const origin = center - u * period
-      const top = horizon - panoramaH * (coast ? 0.632 : desert ? 0.514 : wet ? 0.538 : port ? 0.602 : 0.472)
+      const top =
+        horizon -
+        panoramaH * (snow ? 0.667 : coast ? 0.632 : desert ? 0.514 : wet ? 0.538 : port ? 0.602 : 0.472)
       for (let i = -1; i <= 1; i++) {
         const x = origin + i * period
         if (x >= w || x + period + 1 <= 0) continue
@@ -333,7 +396,7 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
       const distance = end - c.s
       if (far && distance <= 48 && end % 4 === 0) {
         // Distant rails must be behind the next bend's trees and cliffs.
-        paintEdges(ctx, rows, w, halfWidth, track.info, 'far', markers)
+        paintEdges(ctx, rows, w, halfWidth, track, 'far', markers)
         rows = [{ ...last, s: end }]
         far = false
       }
@@ -429,13 +492,52 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
             ctx.stroke()
           }
         }
-        if ((wet || port) && start % 32 === 0 && distance > 0) {
+        const shore = snow?.(start)
+        if (snow && start % 8 === 0 && distance > 0) {
+          const station = mod(start, track.length)
+          const lodge = sites.get(Math.round(station / 8))
+          if (lodge && Math.sign(lodge) === side) {
+            const front = project(start - c.s, lodge)
+            const span = front.scale * 14.5
+            if (cabins?.naturalWidth) {
+              const house = Math.round(station / 8) % 2
+              ctx.save()
+              ctx.translate(front.x, front.y)
+              if (side < 0) ctx.scale(-1, 1)
+              ctx.drawImage(cabins, house * 440, 0, 440, 352, -span * 0.5, -span * 0.676, span, span * 0.8)
+              ctx.restore()
+            }
+          }
+        }
+        if ((wet || port || (snow && !shore?.lake)) && start % 32 === 0 && distance > 0) {
           ctx.fillStyle = '#373d50'
           ctx.fillRect(x, p.y - 7 * p.scale, Math.max(1, p.scale * 0.18), p.scale * 7)
-          ctx.fillStyle = wet ? '#ffde91' : '#d1edff'
+          ctx.fillStyle = wet || snow ? '#ffde91' : '#d1edff'
           ctx.fillRect(x - (side > 0 ? 1.6 : 0) * p.scale, p.y - 7 * p.scale, p.scale * 1.6, p.scale * 0.29)
+          if (amber)
+            ctx.drawImage(
+              amber,
+              x - (3 + side * 1.12) * p.scale,
+              p.y - 10 * p.scale,
+              p.scale * 6,
+              p.scale * 6,
+            )
         }
-        if (coast && side > 0 && start % stride === 0 && distance > 0) {
+        if (snow && shore) {
+          if (shore.lake > 0 || distance < 0 || start % (sparse ? 16 : 8)) continue
+          const j = Math.abs(start / 8 + side * 31)
+          const station = mod(start, track.length)
+          const far = station < 154 || station > track.length - 134
+          const height = (far ? 19 : 14) + 5.1 * Math.sin(j * 11.73)
+          plant(
+            x + side * p.scale * ((far ? 22 : 7.2) + 2.47 * Math.sin(j * 9)),
+            p.y,
+            p.scale * height,
+            j % 3,
+          )
+          if (!sparse && !compact && !far && distance < 83)
+            plant(x + side * p.scale * 16, p.y, p.scale * (height + 6.1), (j + 1) % 3)
+        } else if (coast && side > 0 && start % stride === 0 && distance > 0) {
           const j = Math.floor(start * 0.25)
           const species = (j + Math.floor(j / 4)) % 3 === 0 ? 0 : 1
           const tall = (species === 0 ? 9.2 : 6.3) + Math.sin(j * 33.42) * 2.8
@@ -451,7 +553,7 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
       end = start
       last = p
     }
-    const smooth = paintEdges(ctx, rows, w, halfWidth, track.info, compact ? 'compact' : 'near', markers)
+    const smooth = paintEdges(ctx, rows, w, halfWidth, track, compact ? 'compact' : 'near', markers)
     if (coast) {
       const sun = mod(-0.12 - skyAngle / TAU + 0.5, 1) - 0.5
       const sx = center + sun * focal * 4.19
@@ -485,6 +587,63 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
         ctx.restore()
       }
     }
+    if (snow) {
+      if (warning) {
+        for (const sign of iceMarkers) {
+          const distance = delta(sign - c.s, track.length)
+          if (distance <= 0 || distance > 115) continue
+          const side = Math.sign(track.near(sign).curve) || 1
+          const p = project(distance, (halfWidth + 2) * side)
+          ctx.fillStyle = '#495675'
+          ctx.fillRect(p.x, p.y - 1.6 * p.scale, 0.11 * p.scale, 1.55 * p.scale)
+          ctx.drawImage(warning, p.x - 1.27 * p.scale, p.y - 3.04 * p.scale, 2.54 * p.scale, 1.69 * p.scale)
+        }
+      }
+      const finish = delta(-c.s, track.length)
+      if (bridge && finish > 0.6 - back && finish < 116) {
+        const gate = project(finish, 0)
+        const width = 19.65 * gate.scale
+        ctx.drawImage(bridge, gate.x - width * 0.5, gate.y - 7.68 * gate.scale, width, 7.79 * gate.scale)
+      }
+      // A single mirrored slice of the actual sky on the smooth lake ice.
+      const gleam = snow(c.s + 8).ice
+      if (gleam > 0.01 && sky.width && !sparse) {
+        ctx.save()
+        ctx.beginPath()
+        for (const p of rows) ctx.lineTo(p.x - (halfWidth - 1.6) * p.scale, p.y)
+        for (let i = rows.length - 1; i >= 0; i--) {
+          const p = rows[i]
+          ctx.lineTo(p.x + (halfWidth - 1.6) * p.scale, p.y)
+        }
+        ctx.clip()
+        ctx.globalAlpha = gleam * 0.45
+        const u = mod(skyAngle / TAU + 0.365, 1)
+        const period = TAU * focal * 0.5
+        const height = Math.max(h * 1.02, period / 3)
+        ctx.translate(0, horizon * 2)
+        ctx.scale(1, -1)
+        for (let i = -1; i <= 1; i++) {
+          const x = center + (i - u) * period
+          if (x < w && x + period > 0) ctx.drawImage(sky, x, horizon - height * 0.667, period + 1, height)
+        }
+        ctx.restore()
+      }
+      // Cool shadows across the forest, then a pool of light on the road ahead.
+      ctx.fillStyle = '#0d214334'
+      ctx.fillRect(0, 0, w, h)
+      const beam = ctx.createRadialGradient(
+        center,
+        horizon + 0.25 * h,
+        0,
+        center,
+        horizon + 0.25 * h,
+        0.35 * h,
+      )
+      beam.addColorStop(0, '#ecf7ff76')
+      beam.addColorStop(1, '#e6f5ff00')
+      ctx.fillStyle = beam
+      ctx.fillRect(0, horizon, w, h - horizon)
+    }
     if (wet && storm?.cloud) {
       ctx.save()
       ctx.globalAlpha = storm.cloud
@@ -515,6 +674,8 @@ export function liteView(canvas: HTMLCanvasElement, track: Track, art?: Art, loc
       const detail = cell.width * cell.height >= 0.5 ? driver(c.paint) : undefined
       drawCar(c, center + (offset * focal) / back, lens?.y ?? area * 0.746, lens?.size ?? focal * 0.36, yaw, detail)
     }
+    if (snow && !reduced)
+      flurries(ctx, c, snow(c.s), w, h, horizon, clock, !!sparse || cell.width * cell.height < 1)
     if (wet) {
       if (storm?.cloud) {
         ctx.globalAlpha = storm.cloud

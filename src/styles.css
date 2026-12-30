@@ -368,6 +368,11 @@ button svg {
 .flag.jp {
   background: radial-gradient(circle, #bd0032 33%, white 36%);
 }
+.flag.fi {
+  background:
+    linear-gradient(90deg, transparent 27.8%, #003580 27.8% 44.4%, transparent 44.4%),
+    linear-gradient(white 36.4%, #003580 36.4% 63.6%, white 63.6%);
+}
 .flag.ch {
   background: #ec2835;
 }
@@ -817,7 +822,7 @@ button svg {
     font-size: 13px;
   }
   .courses {
-    gap: 2.15vw;
+    gap: min(1.65vw, 7px);
   }
   .course[aria-pressed='true'] {
     --edge: 2px;
@@ -1023,6 +1028,12 @@ button svg {
     font-size: clamp(14px, 3.2vw, 16px);
     padding-inline: 0.45em;
     letter-spacing: 0;
+  }
+}
+@media (max-width: 360px) and (max-aspect-ratio: 1.12) {
+  .courses {
+    margin-inline: -1.65vw;
+    gap: 4px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

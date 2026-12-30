@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   Check,
   CloudRain,
+  Snowflake,
   MoonStar,
   Download,
   Flag,
@@ -102,7 +103,14 @@ export function Home({
   const [switching, setSwitching] = useState(false)
   const track = getTrack(p.track)
   const c = track.info
-  const Weather = { riviera: Sunset, alpine: Sunrise, canyon: Sun, hakone: CloudRain, harbor: MoonStar }[c.id]
+  const Weather = {
+    riviera: Sunset,
+    alpine: Sunrise,
+    canyon: Sun,
+    hakone: CloudRain,
+    harbor: MoonStar,
+    lapland: Snowflake,
+  }[c.id]
   const time = p.mode === 'Time trial'
   const distance = (track.length * (p.units === 'mph' ? 0.000621371 : 0.001)).toFixed(2)
   function pick(id: CircuitId) {

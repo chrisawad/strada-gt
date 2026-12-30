@@ -378,6 +378,10 @@ export function Controls({ p }: { p: Profile }) {
         {nosCapacity / hz} seconds per race, one per segment. Braking or drifting cuts the boost.
       </p>
       <p className="hint">
+        <strong>Lapland Frost</strong> · Follow the dark tire tracks for grip. Brake before the blue ice and
+        steer gently on the lake. Loose snow near the banks makes the car slide wider.
+      </p>
+      <p className="hint">
         <strong>Harbor Drift</strong> · Slide through a bend, then drift the other way within 2.4 seconds to
         build a multiplier up to 5×. Hitting a wall or leaving the asphalt breaks the chain. Finish times
         still decide the race.

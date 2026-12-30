@@ -145,9 +145,10 @@
     var(--shade),
     radial-gradient(ellipse at center, transparent 59%, rgb(255 45 8 / calc(0.61 * var(--hit))) 98%);
 }
-/* Keep the storm sky clear between the two clusters of instruments. */
+/* Keep the weather clear between the two clusters of instruments. */
 @container race (min-aspect-ratio: 1.121) {
-  .dash[data-weather='Rain'] {
+  .dash[data-weather='Rain'],
+  .dash[data-weather='Snow'] {
     --shade:
       radial-gradient(ellipse 46% 25% at top left, #000717a8 34%, transparent),
       radial-gradient(ellipse 47% 25% at top right, #000717a8 44%, transparent),

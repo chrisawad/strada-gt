@@ -1,5 +1,6 @@
 import { mod } from '../game/math.ts'
-import type { Circuit } from '../game/tracks.ts'
+import type { Track } from '../game/tracks.ts'
+import { snowEdges } from './frost.ts'
 
 type Row = { x: number; y: number; scale: number; s: number; curve: number }
 
@@ -8,10 +9,11 @@ export function paintEdges(
   rows: Row[],
   w: number,
   halfWidth: number,
-  circuit: Circuit,
+  track: Track,
   detail: 'far' | 'compact' | 'near',
   markers: HTMLCanvasElement[],
 ) {
+  const circuit = track.info
   const desert = circuit.id === 'canyon',
     coast = circuit.id === 'riviera',
     wet = circuit.weather === 'Rain',
@@ -78,6 +80,10 @@ export function paintEdges(
     ctx.fillStyle = metal
     ctx.fillRect(x - 0.055 * p.scale, p.y - 1.42 * p.scale, 0.11 * p.scale, 1.42 * p.scale)
     ctx.drawImage(markers[side < 0 ? 0 : 1], x - size / 2, p.y - 3.21 * p.scale, size, size)
+  }
+  if (track.snow) {
+    snowEdges(ctx, rows, halfWidth, track.snow, detail === 'far')
+    return smooth
   }
   for (const d of [-1, 1]) {
     const xf = d * halfWidth

@@ -16,11 +16,11 @@ export async function loadArt(id: CircuitId, wet = false) {
   }
   const [sky, road, stone, grass, leaves, shrubs] = await Promise.all([
     load(id),
-    load('asphalt', true),
-    load(id === 'canyon' ? 'sandstone' : 'stone', true),
+    load(id === 'lapland' ? 'lapland-ice' : 'asphalt', true),
+    id === 'lapland' ? null : load(id === 'canyon' ? 'sandstone' : 'stone', true),
     load('grass', true),
-    id !== 'canyon' ? load('vegetation') : null,
-    load('scrub'),
+    id !== 'canyon' ? load(id === 'lapland' ? 'lapland-pines' : 'vegetation') : null,
+    id === 'lapland' ? null : load('scrub'),
   ])
   const bolts = wet ? new THREE.CanvasTexture(lightningAtlas()) : null
   return { sky, road, stone, grass, leaves, shrubs, bolts }

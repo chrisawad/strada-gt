@@ -2,7 +2,7 @@
 
 [Play Strada GT](https://chrisawad.github.io/strada-gt/) · [Verify and deploy](https://github.com/chrisawad/strada-gt/actions/workflows/pages.yml)
 
-Strada GT is a 3D arcade racing game for phones, tablets and computers. Choose from five original circuits in Italy, the American Southwest, the Swiss Alps, Japan and Singapore.
+Strada GT is a 3D arcade racing game for phones, tablets and computers. Choose from six original circuits in Italy, the American Southwest, the Swiss Alps, Japan, Singapore and Finland.
 
 [![Racing alongside a yellow GT car at 174 km/h on Riviera Coast](public/riviera-race.jpg)](https://chrisawad.github.io/strada-gt/)
 
@@ -12,6 +12,7 @@ Strada GT is a 3D arcade racing game for phones, tablets and computers. Choose f
 
 - **04 · Hakone Rain** follows 3.81 km of mountain road through cedar forests and over two red arch bridges in Japan. Lightning reflects in the road and bodywork. The farther away a strike is, the longer it takes to hear the thunder. The wet surface reduces cornering grip and braking force by 19%. Brake early and watch for spray when following another driver.
 - **05 · Harbor Drift** links broad hairpins on a 2.93 km night circuit in Singapore. Hold **Drift** or **Space** while turning. Release, countersteer, and slide the other way within 2.4 seconds to build up to **5×**. A hit or a trip off the pavement resets the multiplier. The drift score is personal and the best score for each solo setup is saved alongside lap records. Finish times decide the race.
+- **06 · Lapland Frost** starts in a Finnish ski village under the northern lights. The 3.52 km (2.19 mi) loop climbs through snowy pines, doubles back down the hill and crosses a frozen lake before the final straight. Follow the dark tire grooves for grip. Look for blue **ICE** signs and brake early. Steer gently on the glassy patches and save a little NOS for the run home.
 
 ## After the finish
 
@@ -115,6 +116,8 @@ pnpm dev
 ```
 
 React handles menus and the dashboard. The 3D renderer uses Three.js and WebGL 2, sharing buffers for static terrain, instancing plants, baking shadows and drawing the moving car bodies, wheel rotation, suspension, tire marks and particles. Very Low projects the track and pre-rendered cars with Canvas 2D. It caps the race picture at 360,000 pixels and lowers the resolution under sustained load. Controls and instruments stay at the screen's normal resolution.
+
+Lapland stores its snow and ice by distance along the circuit. Both wheels in the grooves give 78% of dry-road grip. Packed snow gives 65%, loose snow at the edge gives 55%, and polished lake ice gives 45%. The transitions are gradual. The car also slides more as it approaches its cornering limit. The same surface model runs in solo, online and replay simulations. Changing graphics only affects the picture.
 
 The driving model runs at 60 fixed ticks per simulated second independently of React and the renderer. It uses a banked 3D road coordinate system, lateral grip and steering assistance. Vehicle audio comes from Web Audio synthesis.
 

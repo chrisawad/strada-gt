@@ -79,12 +79,12 @@ test('the menu fits desktops, tablets, narrow phones and short landscape', async
   }
   await click(page, '03 Alpine Pass')
   await expect(page.getByRole('heading', { name: 'Alpine Pass' })).toBeVisible()
-  for (const name of ['Hakone Rain', 'Harbor Drift', 'Riviera Coast']) {
+  for (const name of ['Hakone Rain', 'Harbor Drift', 'Lapland Frost', 'Riviera Coast']) {
     await page.keyboard.press('ArrowRight')
     await expect(page.getByRole('heading', { name })).toBeVisible()
   }
   await page.keyboard.press('ArrowLeft')
-  await expect(page.getByRole('heading', { name: 'Harbor Drift' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Lapland Frost' })).toBeVisible()
   await page.keyboard.press('ArrowRight')
   await click(page, 'Race setup')
   await click(page, '3')
@@ -178,7 +178,7 @@ test('lobby stays fixed from the first frame through refresh, fonts and installa
         return Math.min(width, height)
       }),
     )
-    expect(cards).toHaveLength(5)
+    expect(cards).toHaveLength(6)
     expect(Math.min(...cards)).toBeGreaterThanOrEqual(44)
   }
 })
@@ -383,6 +383,13 @@ test('PWA precaches a complete race on a subpath and survives a cold offline rel
       'art/cover-harbor.webp',
       'art/phone-hakone.webp',
       'art/harbor-card.webp',
+      'art/lapland.webp',
+      'art/lapland-pines.webp',
+      'art/lapland-ice.webp',
+      'art/lapland-lodges.webp',
+      'art/lapland-card.webp',
+      'art/cover-lapland.webp',
+      'art/phone-lapland.webp',
       'art/hakone-card.webp',
       'audio/thunder-near.mp3',
       'audio/thunder-far.mp3',
@@ -705,4 +712,27 @@ test('browsers without element fullscreen get actionable help in the lobby', asy
   await expect(page.getByRole('dialog', { name: 'Fullscreen' })).toContainText('Add to Home Screen')
   await click(page, 'Got it')
   await expect(page.locator('.home')).toBeVisible()
+})
+
+test('Lapland Frost loads its first 3D race offline from the lobby cache', async ({ page, context }) => {
+  await page.setViewportSize({ width: 960, height: 540 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const errors = logErrors(page)
+  await saveProfile(page, { reduced: false, camera: 'Hood', throttle: 'Auto', units: 'mph' })
+  await page.goto('./')
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  await context.setOffline(true)
+  await page.reload()
+  await click(page, '06 Lapland Frost')
+  await expect(page.locator('.track-stats')).toContainText('2.19 mi')
+  await click(page, 'Start race')
+  const canvas = page.getByRole('img', { name: 'Racing on Lapland Frost' })
+  await expect(page.locator('.dash')).toHaveAttribute('data-weather', 'Snow')
+  await expect(page.locator('.status b').first()).toContainText('/ 4')
+  await expect.poll(() => speed(page)).toBeGreaterThan(15)
+  expect(await canvas.evaluate((el: HTMLCanvasElement) => !!el.getContext('webgl2'))).toBe(true)
+  await page.keyboard.press('c')
+  await expect(page.locator('.toast')).toHaveText('Chase camera')
+  await pressPause(page)
+  expect(errors).toEqual([])
 })

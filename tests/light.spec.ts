@@ -26,7 +26,7 @@ async function disableWebGL(page: Page) {
   })
 }
 
-for (const track of ['riviera', 'hakone', 'harbor']) {
+for (const track of ['riviera', 'hakone', 'harbor', 'lapland']) {
   test(`Very Low repaints its cached scenery after a 2D context reset on ${track}`, async ({ page }) => {
     await disableWebGL(page)
     await page.addInitScript((track) => {

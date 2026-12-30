@@ -147,18 +147,20 @@ function port(track: Track, m: MeshBuilder) {
 export function evening(track: Track, m: MeshBuilder, light: Lighting) {
   const wet = track.info.id === 'hakone'
   if (wet) for (const [start, end] of bridges) bridge(track, m, start, end)
-  else port(track, m)
+  else if (!track.snow) port(track, m)
   const glow = new MeshBuilder()
   const span = lampSpan(track)
   for (let i = 0; i < Math.round(track.length / span); i++) {
     const s = (i + 0.5) * span
+    if (track.snow && track.snow(s).lake > 0) continue
     for (const side of [-1, 1]) {
+      if (track.snow && s > 160 && s < track.length - 120 && side !== (i % 2 ? 1 : -1)) continue
       const x = track.info.width
       const at = (lateral: number, h: number): XYZ => {
         const p = track.sample(s, lateral * side)
         return [p.x, p.y + h, p.z]
       }
-      const h = wet ? 7.1 : 9.5
+      const h = wet || track.snow ? 7.1 : 9.5
       const lamp = at(x - 0.65, h)
       girder(m, at(x + 2.22, -1.3), at(x + 2.22, h - 0.65), 0.145, 0x505461, 1)
       girder(m, at(x + 2.22, h - 0.65), at(x + 0.93, h), 0.13, 0x616771, 1)
@@ -166,8 +168,8 @@ export function evening(track: Track, m: MeshBuilder, light: Lighting) {
       const p = track.near(s)
       m.box(lamp, [1.04, 0.22, 0.53], 0x393e46, 1, p.heading)
       lamp[1] -= 0.13
-      const tint = wet ? 0xff9732 : strip[side === 1 ? 1 : 0]
-      m.box(lamp, [0.99, 0.13, 0.5], wet ? 0xffecb5 : 0xe9f3ff, 4, p.heading)
+      const tint = wet || track.snow ? 0xff9732 : strip[side === 1 ? 1 : 0]
+      m.box(lamp, [0.99, 0.13, 0.5], wet || track.snow ? 0xffecb5 : 0xe9f3ff, 4, p.heading)
       const idx = glow.point(lamp, tint, -1, -1)
       glow.point(lamp, tint, 1, -1)
       glow.point(lamp, tint, 1, 1)

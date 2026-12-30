@@ -4,6 +4,8 @@ import { clamp, mix, random, TAU } from '../game/math.ts'
 import { meshData, MeshBuilder, tileScenery, type Art } from './art.ts'
 import { lighting, worldVertex, type Lighting } from './light.ts'
 import { landmarks } from './landmarks.ts'
+import { pineTiles } from '../game/frost.ts'
+import { frostVillage } from './frostVillage.ts'
 
 const smooth = (a: number, b: number, t: number) => {
   const x = clamp((t - a) / (b - a))
@@ -15,11 +17,12 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean,
     desert = track.info.id === 'canyon',
     wet = track.info.id === 'hakone',
     port = track.info.id === 'harbor'
+  const snow = track.snow
   const area = new THREE.Group()
   const { west, east, north, south } = track.bounds
   const border = riviera ? 76 : 136
   // The quay is nearly flat and has no rocks, banks of foliage or cliffs.
-  const cell = tv && port ? 8 : low ? 4 : 2.65
+  const cell = tv && port ? 8 : snow && tv ? 5.5 : low ? 4 : 2.65
   const x0 = west - border,
     z0 = north - border
   const cols = Math.ceil((east + border - x0) / cell),
@@ -104,7 +107,15 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean,
       }
       const far = smooth(57, 137, d)
       const horizon = riviera && side === -1 ? -82 : (desert ? -9 : 12) + hill * 27
-      if (port) {
+      const lake = snow?.((closest[n] * track.length) / track.frames.length).lake || 0
+      if (snow) {
+        // A low shore lets the driver see across the entire lake. Keep the
+        // village sites level and soften the hills beneath the snowpack.
+        const open = 1 - smooth(210, 328, z)
+        const terrain = smooth(edge + 3, edge + 38, d) * (hill * 11 + 5) + near * (hill + noise * 0.37)
+        const upland = mix(level + terrain * smooth(90, 160, -z), 4 + (17 + 9 * open) * hill, far)
+        heights[n] = mix(upland, -0.21 + noise * 0.025, lake)
+      } else if (port) {
         heights[n] = mix(level, -0.1, smooth(edge, edge + 6, d))
       } else {
         if (wet) {
@@ -121,7 +132,7 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean,
         const a = n - cols - 2
         index.push(a, n, a + 1, a, n - 1, n)
       }
-      uv.push(d, noise)
+      uv.push(d, snow ? lake : noise)
     }
   // Soften Voronoi boundaries away from the track.
   for (let pass = 0; pass < 3; pass++) {
@@ -152,6 +163,24 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean,
       if(baking==1){gl_FragColor=vec4(1.);return;}
       vec3 n=normalize(N);
       vec3 d=world-cameraPosition;
+      if(sceneId==5){
+        float r=texture2D(grassMap,world.xz*.018).g;
+        float crystal=texture2D(grassMap,world.xz*.107).g;
+        vec3 c=vec3(.61,.709,.85)*(.78+.35*r+.11*crystal);
+        c*=.69+.18*abs(n.y)+.17*sunlight(world+n*.26);
+        if(tex.y>.01){
+          vec3 image=sky(reflect(normalize(d),vec3(0.,1.,0.)));
+          c=mix(c,vec3(.16,.26,.43)*(.6+.7*r)+image*.51+crystal*.085,tex.y);
+        }
+        vec3 ray=normalize(d);
+        c=atmosphere(c,ray,length(d));
+        // Only sample the horizon past the near terrain, where the
+        // reduced TV view ends. Leave the frozen shoreline visible.
+        float fade=max(smoothstep(78.,159.,length(d))*tex.y,smoothstep(242.,364.,length(d)));
+        if(fade>.0)c=mix(c,sky(ray),fade);
+        gl_FragColor=vec4(c,1.);
+        return;
+      }
       vec2 rockUV=vec2(world.x+world.z,world.y)*.093;
       vec3 rock=texture2D(rockMap,rockUV).rgb;
       rock*=.61+texture2D(rockMap,vec2(world.z-world.x*.5,world.y)*.032).g*.85;
@@ -195,6 +224,26 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean,
   }
   function distanceAt(x: number, z: number) {
     return Math.sqrt(distances[at(Math.round((x - x0) / cell), Math.round((z - z0) / cell))])
+  }
+
+  if (snow && art.leaves) {
+    const trees: Plant[] = []
+    const interval = tv ? 3.5 : low ? 2.16 : 1.24
+    for (let s = 0; s < track.length; s += interval) {
+      const side = rand() < 0.5 ? 1 : -1
+      const shore = snow(s).lake
+      const village = s < 154 || s > track.length - 134
+      const range = (village ? 30 : 15) + rand() ** 1.74 * 68
+      const p = track.sample(s, range * side)
+      if (shore || distanceAt(p.x, p.z) < 13.7 || (s > 2040 && s < 3040 && p.z > 95)) continue
+      const h = terrainAt(p.x, p.z)
+      if (h < p.y - 32) continue
+      const height = 8.5 + rand() * (village ? 10 : 14.5)
+      trees.push({ x: p.x, y: h - 0.76, z: p.z, h: height, type: Math.floor(rand() * 3) })
+    }
+    area.add(plants(trees, art.leaves, false, light, tv))
+    area.add(frostVillage(track, light, terrainAt, low))
+    return area
   }
 
   // Wind-eroded limestone and sandstone outcrops, built from irregular rings.
@@ -353,7 +402,7 @@ export function landscape(track: Track, art: Art, light: Lighting, low: boolean,
       }
   }
   if (art.leaves) area.add(plants(trees, art.leaves, false, light, tv))
-  area.add(plants(brush, art.shrubs, true, light, tv))
+  if (art.shrubs) area.add(plants(brush, art.shrubs, true, light, tv))
   if (!wet) area.add(landmarks(track, art, light, terrainAt))
   return area
 }
@@ -366,26 +415,29 @@ function plants(items: Plant[], map: THREE.Texture, shrubs: boolean, light: Ligh
   g.setAttribute('position', base.getAttribute('position'))
   g.setAttribute('uv', base.getAttribute('uv'))
   g.setIndex(base.getIndex())
-  const rects = shrubs
-    ? [
-        [0.005, 0.21, 0.045, 1],
-        [0.187, 0.469, 0.045, 0.612],
-        [0.488, 0.727, 0.045, 0.58],
-        [0.746, 0.998, 0.045, 0.69],
-      ]
-    : [
-        [0.001, 0.312, 0.021, 0.86],
-        [0.313, 0.43, 0.018, 0.999],
-        [0.48, 0.749, 0.018, 0.999],
-        [0.751, 0.999, 0.018, 0.999],
-      ]
+  const winter = light.sceneId.value === 5
+  const rects = winter
+    ? pineTiles
+    : shrubs
+      ? [
+          [0.005, 0.21, 0.045, 1],
+          [0.187, 0.469, 0.045, 0.612],
+          [0.488, 0.727, 0.045, 0.58],
+          [0.746, 0.998, 0.045, 0.69],
+        ]
+      : [
+          [0.001, 0.312, 0.021, 0.86],
+          [0.313, 0.43, 0.018, 0.999],
+          [0.48, 0.749, 0.018, 0.999],
+          [0.751, 0.999, 0.018, 0.999],
+        ]
   const rand = random(3628),
     dims: number[] = [],
     anchor: number[] = [],
     tiles: number[] = []
   for (const p of items) {
     const [u, u2, v, v2] = rects[p.type]
-    const scale = ((u2 - u) * 2) / (v2 - v)
+    const scale = ((u2 - u) * (winter ? 1.5 : 2)) / (v2 - v)
     anchor.push(p.x, p.y, p.z)
     dims.push(scale * p.h * (0.84 + rand() * 0.26) * (rand() > 0.5 ? 1 : -1), p.h, 0.71 + rand() * 0.4)
     tiles.push(u, u2, v, v2)
@@ -399,7 +451,11 @@ function plants(items: Plant[], map: THREE.Texture, shrubs: boolean, light: Ligh
     new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
       defines: tv ? { TV_CIRCUIT: light.sceneId.value } : {},
-      uniforms: { ...light, atlas: { value: map }, range: { value: shrubs ? 155 : tv && light.sceneId.value === 3 ? 320 : 440 } },
+      uniforms: {
+        ...light,
+        atlas: { value: map },
+        range: { value: shrubs ? 155 : tv && (winter || light.sceneId.value === 3) ? 320 : 440 },
+      },
       vertexShader: `
     attribute vec3 anchor,dims; attribute vec4 tile;
     varying vec2 tc; varying vec3 world; varying float tint; varying vec2 cell;
@@ -431,8 +487,9 @@ function plants(items: Plant[], map: THREE.Texture, shrubs: boolean, light: Ligh
       if(tex.a<.37+(baking==1?0.:.64*smoothstep(.83,1.,length(d)/range)))discard;
       if(baking==1){gl_FragColor=vec4(1.);return;}
       vec3 c=tex.rgb*tint;
-      c*=sceneId==3?vec3(.39,.69,.78):sceneId==0?vec3(.94,.77,.65):vec3(1.05,.98,.94);
-      c*=simpleTV==1 && sceneId==3 ? .92 : .79+.23*sunlight(world+sunDir*1.2);
+      if(sceneId==5)c*=vec3(.55,.66,.86);
+      else c*=sceneId==3?vec3(.39,.69,.78):sceneId==0?vec3(.94,.77,.65):vec3(1.05,.98,.94);
+      c*=simpleTV==1 && (sceneId==3 || sceneId==5) ? .92 : .79+.23*sunlight(world+sunDir*1.2);
       gl_FragColor=vec4(atmosphere(c,normalize(d),length(d)),1.);
     }`,
     }),

@@ -1,4 +1,5 @@
 import { clamp, delta, mix, mod, TAU } from './math.ts'
+import { winterRoad } from './frost.ts'
 
 // Distance along Hakone Rain in metres, shared by both renderers.
 export const bridges = [
@@ -213,6 +214,53 @@ export const circuits = [
       [0, -127, 1],
     ],
   },
+  {
+    id: 'lapland',
+    name: 'Lapland Frost',
+    location: 'Finland',
+    country: 'fi',
+    weather: 'Snow',
+    description: 'Snowy switchbacks and a frozen lake',
+    width: 7.85,
+    level: 6,
+    knots: [
+      [0, 0, 3],
+      [0, 72, 3],
+      [8, 136, 3],
+      [35, 222, 6],
+      [143, 287, 10],
+      [175, 359, 14],
+      [158, 437, 19],
+      [201, 523, 25],
+      [310, 564, 33],
+      [424, 535, 39],
+      [459, 454, 43],
+      [423, 386, 46],
+      [363, 341, 48],
+      [339, 271, 44],
+      [378, 213, 40],
+      [461, 216, 34],
+      [563, 311, 29],
+      [624, 349, 26],
+      [709, 333, 22],
+      [743, 275, 18],
+      [700, 207, 14],
+      [608, 159, 10],
+      [589, 77, 6],
+      [668, -9, 2],
+      [762, -85, 0],
+      [783, -196, 0],
+      [724, -286, 0],
+      [596, -314, 0],
+      [442, -261, 0],
+      [341, -280, 0],
+      [199, -351, 0],
+      [80, -373, 1],
+      [11, -283, 3],
+      [0, -230, 3],
+      [0, -161, 3],
+    ],
+  },
 ] as const
 
 export type Circuit = (typeof circuits)[number]
@@ -322,9 +370,11 @@ export function buildTrack(info: Circuit) {
     const p = point((i * length) / 200)
     path += (i ? 'L' : 'M') + p.x.toFixed(2) + ' ' + p.y.toFixed(2)
   }
-  const grip = info.id === 'hakone' ? 0.81 : 1
+  const snow = info.id === 'lapland' ? winterRoad(frames, length) : undefined
+  const grip = snow ? 0.65 : info.id === 'hakone' ? 0.81 : 1
   return {
     info,
+    snow,
     grip,
     length,
     frames,

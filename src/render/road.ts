@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import type { Track } from '../game/tracks.ts'
 import { meshData, tileScenery, type Art } from './art.ts'
+import { frostRoad } from './frostRoad.ts'
 import { lighting, worldVertex, type Lighting } from './light.ts'
 
 export function roadSurface(track: Track, art: Art, light: Lighting, tv = false) {
+  if (track.snow) return frostRoad(track, art, light, tv)
   const surface = new THREE.ShaderMaterial({
     // A TV builds a fresh world per circuit. A constant lets the compiler
     // remove the rain, puddle and lamp code entirely from a sunny race.

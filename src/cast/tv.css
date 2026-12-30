@@ -158,7 +158,8 @@ h1 {
   text-shadow: 0 0.12em 0.25em #000;
   overflow: hidden;
 }
-[data-weather='Rain'] .seat {
+[data-weather='Rain'] .seat,
+[data-weather='Snow'] .seat {
   background:
     radial-gradient(ellipse 46% 25% at top right, #040914ad 34%, transparent),
     linear-gradient(transparent 78%, #040914a0);

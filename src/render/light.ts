@@ -10,6 +10,7 @@ const skies = {
   alpine: [0.824, 0.528, 0.891, -1.5, 0.92, 0xb7d4ed, 0x7d96ad, 0xfff9ea],
   harbor: [0.474, 0.398, 0.8, -1.1, 0.89, 0x534065, 0x7e76a5, 0x7776ae],
   hakone: [0.5, 0.462, 0.84, -0.42, 0.76, 0x869eae, 0x8091a3, 0x596472],
+  lapland: [0.365, 0.333, 0.995, -0.69, 0.61, 0x809cc6, 0x829ac6, 0x788bb0],
 }
 
 export function setupLight(id: CircuitId, art: Art) {
@@ -25,7 +26,8 @@ export function setupLight(id: CircuitId, art: Art) {
     hazeColor: { value: numeral(haze) },
     fillLight: { value: numeral(ambient) },
     sunColor: { value: numeral(sunlight) },
-    sceneId: { value: { riviera: 0, canyon: 1, alpine: 2, hakone: 3, harbor: 4 }[id] },
+    sceneId: { value: { riviera: 0, canyon: 1, alpine: 2, hakone: 3, harbor: 4, lapland: 5 }[id] },
+    auroraTime: { value: 0 },
     shadowTex: { value: null as THREE.DepthTexture | null },
     shadowMatrix: { value: new THREE.Matrix4() },
     shadowPixel: { value: new THREE.Vector2() },
@@ -61,7 +63,7 @@ const int sceneId = TV_CIRCUIT;
 #else
 uniform int sceneId;
 #endif
-uniform float clock;
+uniform float clock,auroraTime;
 #ifdef TV_CIRCUIT
 uniform int simpleTV;
 #else
@@ -79,6 +81,18 @@ vec3 sky(vec3 ray){
   // An angular wrap must not select the lowest mip across a one-pixel seam.
   vec3 c=textureLod(panorama,vec2(u*.945,v),0.).rgb;
   if(u<.058) c=mix(textureLod(panorama,vec2(.945+u*.945,v),0.).rgb,c,smoothstep(0.,.058,u));
+  if(sceneId==5){
+    // Slow luminous folds above the skyline, also visible in the frozen
+    // road and the lacquer. Keep the mountains and shore stationary.
+    float night=skyUV.y+elevation*skyUV.z;
+    float ribbon=sin(heading*5.+.28*auroraTime)+.43*sin(heading*11.-.19*auroraTime);
+    float height=.69+ribbon*.064;
+    float curtain=exp(-abs(night-height)*15.)*smoothstep(.12,.30,elevation);
+    c+=vec3(.018,.21,.147)*curtain*(.75+.25*sin(heading*90. + auroraTime*1.7));
+    c+=vec3(.15,.04,.18)*curtain*smoothstep(height,height+.06,night);
+    c=mix(c,vec3(.028,.055,.17),smoothstep(.88,1.1,night));
+    return c;
+  }
   if(sceneId==4) return mix(c,vec3(.053,.035,.15),smoothstep(.88,1.06,skyUV.y+elevation*skyUV.z));
   if(sceneId!=0){
     c=mix(c,hazeColor,.205*(1.-smoothstep(.025,.39,elevation)));
@@ -100,6 +114,7 @@ vec3 sky(vec3 ray){
   return c;
 }
 vec3 atmosphere(vec3 color,vec3 ray,float dist) {
+  if(sceneId==5) return mix(color,hazeColor,(1.-exp(-max(0.,dist-16.)*.0039))*.91);
   if(sceneId==3){
     float rainHaze=1.-exp(-max(0.,dist-7.)*.0062);
     vec3 haze=hazeColor+stormLight*(flash.z*.22);

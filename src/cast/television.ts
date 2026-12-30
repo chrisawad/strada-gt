@@ -582,14 +582,14 @@ export class Television {
           'Chase',
           dt,
           results ? -1 : v.count,
-          false,
+          !!track.snow && this.reduced.matches,
           v.mode === 'Time trial' || cars !== drawn,
           undefined,
           cell,
           results,
           storm,
         )
-      else this.flat?.(c, rivals, cell, results, this.sceneTime, storm)
+      else this.flat?.(c, rivals, cell, results, this.sceneTime, storm, this.reduced.matches)
       if (results || !hud) continue
       const el = this.layers[cell.id]
       const place = 1 + this.current.filter((other) => rankCars(other, this.current[cell.id]) < 0).length

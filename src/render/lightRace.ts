@@ -136,7 +136,7 @@ export async function createLightRace(
       view.noContact = !!noContact
       view.count = countdown
       view.photo = photo
-      draw(c, rivals, full, results, view.clock, storm)
+      draw(c, rivals, full, results, view.clock, storm, reduced && !photo)
     },
     project: (car) => view.labels.get(car.paint) ?? hidden,
     dispose() {

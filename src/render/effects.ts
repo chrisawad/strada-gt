@@ -7,7 +7,8 @@ import type { Track } from '../game/tracks.ts'
 // handles both wheels, with a bounded history even in a long paused session.
 export function tireEffects(track: Track, compact: boolean) {
   const group = new THREE.Group()
-  const max = compact ? 96 : 212
+  const snow = track.snow
+  const max = snow ? (compact ? 158 : 280) : compact ? 96 : 212
   const tracks = new THREE.BufferGeometry()
   const path = new THREE.BufferAttribute(new Float32Array(max * 6 * 3), 3).setUsage(THREE.DynamicDrawUsage)
   const stamps = new THREE.BufferAttribute(new Float32Array(max * 6 * 2), 2).setUsage(THREE.DynamicDrawUsage)
@@ -38,7 +39,7 @@ export function tireEffects(track: Track, compact: boolean) {
   group.add(marks)
 
   const harbor = track.info.id === 'harbor'
-  const count = compact ? 32 : 76
+  const count = snow ? 0 : compact ? 32 : 76
   const particles = new THREE.InstancedBufferGeometry()
   const square = new THREE.PlaneGeometry(1, 1)
   particles.setAttribute('position', square.getAttribute('position'))
@@ -100,7 +101,7 @@ export function tireEffects(track: Track, compact: boolean) {
   )
   plume.frustumCulled = false
   plume.renderOrder = 3
-  group.add(plume)
+  if (!snow) group.add(plume)
 
   let index = 0,
     puff = 0,
@@ -114,13 +115,19 @@ export function tireEffects(track: Track, compact: boolean) {
   const active = track.info.id === 'canyon'
   const spacing = compact ? 0.74 : 0.46
   let remainder = 0
-  function update(c: Car, dt: number, reduced: boolean) {
+  function update(c: Car | undefined, dt: number, reduced: boolean) {
     time.value += dt
     remaining -= dt
+    if (!c) {
+      started = false
+      marks.visible = remaining > 0
+      plume.visible = false
+      return
+    }
     const drift = clamp((c.skid - 0.23) * 1.5)
     const dirt = clamp((Math.abs(c.x) - track.info.width + 0.07) * 2) * clamp(c.speed / 21)
     const opacity = drift * (harbor ? (compact ? 0.56 : 0.4) : 0.27) + dirt * 0.27
-    const moving = c.speed > 6 && dt > 0 && (drift > 0.065 || dirt > 0.01)
+    const moving = dt > 0 && (snow ? c.speed > 2 : c.speed > 6 && (drift > 0.065 || dirt > 0.01))
     if (moving) {
       const gap = c.s - lastS
       const ink = started && gap > 0.05 && gap < 6.5
@@ -128,11 +135,13 @@ export function tireEffects(track: Track, compact: boolean) {
       // span several tire widths, leaving isolated dots in a long slide.
       const trail = harbor && ink
       if (!trail) remainder = 0
-      const smoke = reduced
-        ? 0
-        : trail
-          ? Math.floor((gap + remainder) / spacing)
-          : Number(harbor || time.value - lastPuff > (compact ? 0.086 : 0.043))
+      const smoke =
+        reduced || snow
+          ? 0
+          : trail
+            ? Math.floor((gap + remainder) / spacing)
+            : Number(harbor || time.value - lastPuff > (compact ? 0.086 : 0.043))
+      const depth = snow ? (0.15 + 0.14 * drift) * (1 - 0.85 * snow(c.s).ice) : 0.34 * drift + 0.1 * dirt
       const yaw = c.yaw + c.slip
       for (let wheel = 0; wheel < 2; wheel++) {
         const side = wheel ? 1 : -1
@@ -149,7 +158,7 @@ export function tireEffects(track: Track, compact: boolean) {
             const s = j === 0 || j === 3 || j === 5 ? -1 : 1
             const i = index * 6 + j
             path.setXYZ(i, v.x + dx * s, v.y + f.bank * 0.119 * s, v.z + dz * s)
-            stamps.setXY(i, time.value, 0.34 * drift + 0.1 * dirt)
+            stamps.setXY(i, time.value, depth)
           }
           index = (index + 1) % max
           path.needsUpdate = stamps.needsUpdate = true
@@ -183,7 +192,7 @@ export function tireEffects(track: Track, compact: boolean) {
     }
     started = moving
     marks.visible = remaining > 0
-    plume.visible = !reduced && time.value - lastPuff < 1.1
+    plume.visible = !snow && !reduced && time.value - lastPuff < 1.1
   }
   return { group, update }
 }

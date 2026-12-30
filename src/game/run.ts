@@ -402,6 +402,7 @@ export class Run {
         horn,
         wet,
         storm,
+        this.track.snow?.(c.s),
       )
     }
     const crossed = c.finish && this.phase !== 'finished'

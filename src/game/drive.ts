@@ -1,4 +1,5 @@
 import { clamp, damp, delta, mix } from './math.ts'
+import { snowGrip } from './frost.ts'
 import type { Track } from './tracks.ts'
 
 export const hz = 60
@@ -107,6 +108,8 @@ function integrate(c: Car, u: Controls, track: Track, assist: boolean, model: nu
   const f = track.near(c.s)
   const width = track.info.width
   const onDirt = Math.abs(c.x) > width - 0.15
+  const snow = track.snow?.(c.s)
+  const surface = snow ? snowGrip(snow, c.x, width) : track.grip
   const v = c.speed
   // Only recordings made before the handling update use the old steering.
   const classic = model === 1
@@ -151,13 +154,13 @@ function integrate(c: Car, u: Controls, track: Track, assist: boolean, model: nu
     boost -
     drag -
     9.81 * f.slope -
-    (classic ? 17.8 : 19.5) * track.grip * u.brake -
+    (classic ? 17.8 : 19.5) * surface * u.brake -
     (driftZone ? 4.65 : u.handbrake ? 7 : 0) +
     c.drafting * gas * (1.4 + v * 0.025)
   c.speed = v === 0 && gas === 0 ? 0 : clamp(v + accel * step, 0, 86)
   c.accel = damp(c.accel, accel, 7, step)
 
-  const grip = ((onDirt ? 15.5 : 23.5) + Math.min(5, v * v * 0.0011)) * track.grip
+  const grip = ((onDirt ? 15.5 : 23.5) + Math.min(5, v * v * 0.0011)) * surface
   const bend = f.curve / (1 - f.curve * c.x)
   const centrifugal = bend * v * v + f.bank * 9.81
   const steerPower = clamp(v / 15) * Math.min(grip, 10 + 0.31 * v)
@@ -167,19 +170,33 @@ function integrate(c: Car, u: Controls, track: Track, assist: boolean, model: nu
   const sideAccel = cornering - centrifugal - (onDirt ? Math.sign(c.x) * 0.52 : 0)
   // Lifting the handbrake restores normal damping. Countersteering catches
   // the tail more quickly than simply letting go of the steering button.
-  const returning = classic ? (assist ? 2.9 : 2.1) : sliding ? 1.95 : c.yaw * u.steer < 0 ? 4.8 : 2.9
+  const counter = c.yaw * u.steer < 0
+  const loose = snow ? clamp((0.88 - surface) * 2.35) * clamp((v - 9) / 16) : 0
+  const returning = classic
+    ? assist
+      ? 2.9
+      : 2.1
+    : sliding
+      ? 1.95 - 0.4 * loose
+      : counter
+        ? 4.8
+        : 2.9 - loose
   c.yaw = clamp(c.yaw + (sideAccel / Math.max(8, v) - returning * c.yaw) * step, -0.47, 0.47)
+  const tail = loose * clamp((Math.abs(cornering) / grip - 0.52) * 2.1)
   c.slip = damp(
     c.slip,
-    oversteer ? c.steer * (driftZone ? 0.53 : 0.44) : (input / grip) * 0.051,
-    oversteer ? 5.4 : 6.8,
+    oversteer ? c.steer * (driftZone ? 0.53 : 0.44 + 0.11 * loose) : (input / grip) * (0.051 + 0.26 * tail),
+    oversteer ? 5.4 : 6.8 - (counter ? 0 : 2.2 * loose),
     step,
   )
   c.roll = damp(c.roll, cornering / grip, 6, step)
   c.skid = damp(
     c.skid,
     clamp(
-      (Math.abs(input + follow * centrifugal) / grip - 0.91) * 2 + (oversteer ? 0.95 : 0) + u.brake * 0.32,
+      (Math.abs(input + follow * centrifugal) / grip - 0.91) * 2 +
+        (oversteer ? 0.95 : 0) +
+        u.brake * 0.32 +
+        tail * 0.48,
     ) * clamp(v / 12),
     10,
     step,
@@ -243,13 +260,15 @@ export function rankCars(a: Car, b: Car) {
   return b.s - a.s
 }
 
-export function aheadLimit(track: Track, s: number, grip: number, vmax: number) {
+export function aheadLimit(track: Track, s: number, grip: number, vmax: number, lateral = 0) {
   let target = vmax
   let distance = 0
   let curve = 0
   for (let i = 0; i < 225; i += 8) {
     const k = track.near(s + i).curve
-    const cap = Math.sqrt(track.grip * (grip / Math.max(0.0002, Math.abs(k)) + Math.max(0, i - 16) * 29))
+    const snow = track.snow?.(s + i)
+    const traction = snow ? snowGrip(snow, lateral, track.info.width) : track.grip
+    const cap = Math.sqrt(traction * (grip / Math.max(0.0002, Math.abs(k)) + Math.max(0, i - 16) * 29))
     if (cap < target) {
       target = cap
       distance = i
@@ -270,9 +289,16 @@ export function botInput(
   const v = c.speed
   const f = track.near(c.s)
   const future = track.near(c.s + v * 0.27)
-  const look = aheadLimit(track, c.s + 6, 10.5 + skill * 28, cruise ? 27 : 47 + skill * 33)
+  const look = aheadLimit(
+    track,
+    c.s + 6,
+    10.5 + skill * (track.snow ? 17 : 28),
+    cruise ? 27 : 47 + skill * 33,
+    c.x,
+  )
   let target = look.speed
   let goal = lane + Math.sin(c.s * 0.014 + 2 * lane) * 0.75 + clamp(future.curve * 180, -1.75, 1.75)
+  if (track.snow) goal = mix(goal, track.snow(c.s + 16).line, 0.32 + 0.52 * skill)
   for (const other of cars) {
     if (other === c || other.finish) continue
     const gap = delta(other.s - c.s, track.length)

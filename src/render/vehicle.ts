@@ -35,6 +35,12 @@ vec3 surroundings(vec3 r){
   vec3 trees=sceneId==1 ? vec3(.34,.17,.095):vec3(.071,.09,.086);
   trees+=.028*sin(p.x*23.+11.*p.y)+.09*smoothstep(.096,.17,r.y);
   float horizon=smoothstep(wall-.013,wall+.015,r.y+leaves);
+  if(sceneId==5){
+    vec3 snow=mix(vec3(.32,.42,.59),vec3(.59,.7,.85),smoothstep(.12,.8,-r.y));
+    vec3 forest=vec3(.08,.11,.21)+.09*leaves+.07*sin(p.x*3.+p.y);
+    vec3 rim=mix(forest,col,horizon);
+    return mix(rim,snow,smoothstep(.01,.31,-r.y));
+  }
   if(sceneId==4) {
     vec3 neon=mix(vec3(.04,.73,1.),vec3(1.,.01,.45),smoothstep(-.25,.25,r.x));
     float ribbon=exp(-abs(r.y-.06*sin(p.x*.34)) * 18.);
@@ -83,6 +89,7 @@ void main(){
     color*=1.-.11*exp(-abs(abs(local.x)-.51)*55.)*smoothstep(1.72,1.87,local.z)*(1.-smoothstep(2.02,2.12,local.z));
     if(sceneId==3)color=mix(color,clearCoat,.15+.18*edge);
     if(sceneId==4)color+=.26*clearCoat;
+    if(sceneId==5)color+=.21*clearCoat;
     color*=ao;
   }else if(styleId<1.5){
     color=albedo*diffuse(n,lit)+clearCoat*(.033+.22*edge)+highlight*.19;
